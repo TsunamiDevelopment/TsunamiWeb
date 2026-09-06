@@ -139,31 +139,12 @@ export default function HomePage() {
                   variant="outline"
                   className="w-full rounded-full border-2 hover:bg-gradient-to-r hover:from-blue-500 hover:to-cyan-500 hover:text-white hover:border-transparent shadow-lg hover:shadow-xl transform hover:scale-105 transition-all duration-300 bg-transparent"
                 >
-                  <Link href="/" target="_blank">Learn More</Link>
+                  <Link href="/">Learn More</Link>
                 </Button>
               </CardContent>
             </Card>
 
-            <Card className="hover:shadow-2xl transition-all duration-300 rounded-3xl border-0 bg-gradient-to-br from-white to-slate-50 transform hover:scale-105 relative overflow-hidden">
-              <div>
-                <img src="assets/img/multiegg.png" alt="MultiEgg Logo" className="absolute top-4 right-4 w-12 h-12 rounded-full flex items-center justify-center shadow-lg" />
-              </div>
-              <CardHeader className="pr-20">
-                <CardTitle>MultiEgg</CardTitle>
-                <CardDescription>Multi-Game Server Egg</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-slate-600 mb-4">A <a href="https://pterodactyl.io" target="_blank" style={{ color: "green", textDecoration: "underline" }}>Pterodactyl.io</a> egg that is designed to handle multiple games/eggs all in one place, using as little space as possible.</p>
-                <Button
-                  asChild
-                  size="sm"
-                  variant="outline"
-                  className="w-full rounded-full border-2 hover:bg-gradient-to-r hover:from-green-500 hover:to-emerald-500 hover:text-white hover:border-transparent shadow-lg hover:shadow-xl transform hover:scale-105 transition-all duration-300 bg-transparent"
-                >
-                  <Link href="https://multiegg.tsunamidev.org" target="_blank">Learn More</Link>
-                </Button>
-              </CardContent>
-            </Card>
+            
 
             <Card className="hover:shadow-2xl transition-all duration-300 rounded-3xl border-0 bg-gradient-to-br from-white to-slate-50 transform hover:scale-105 relative overflow-hidden">
               <div>
@@ -181,7 +162,7 @@ export default function HomePage() {
                   variant="outline"
                   className="w-full rounded-full border-2 hover:bg-gradient-to-r hover:from-purple-500 hover:to-pink-500 hover:text-white hover:border-transparent shadow-lg hover:shadow-xl transform hover:scale-105 transition-all duration-300 bg-transparent"
                 >
-                  <Link href="https://wannerlawncareservices.com">Learn More</Link>
+                  <Link href="https://wannerlawncareservices.com" target="_blank">Learn More</Link>
                 </Button>
               </CardContent>
             </Card>
