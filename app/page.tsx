@@ -139,7 +139,7 @@ export default function HomePage() {
                   variant="outline"
                   className="w-full rounded-full border-2 hover:bg-gradient-to-r hover:from-blue-500 hover:to-cyan-500 hover:text-white hover:border-transparent shadow-lg hover:shadow-xl transform hover:scale-105 transition-all duration-300 bg-transparent"
                 >
-                  <Link href="/">Learn More</Link>
+                  <Link href="/" target="_blank">Learn More</Link>
                 </Button>
               </CardContent>
             </Card>
@@ -162,7 +162,7 @@ export default function HomePage() {
                   variant="outline"
                   className="w-full rounded-full border-2 hover:bg-gradient-to-r hover:from-purple-500 hover:to-pink-500 hover:text-white hover:border-transparent shadow-lg hover:shadow-xl transform hover:scale-105 transition-all duration-300 bg-transparent"
                 >
-                  <Link href="https://wannerlawncareservices.com" target="_blank">Learn More</Link>
+                  <Link href="https://wannerlawncareservices.com">Learn More</Link>
                 </Button>
               </CardContent>
             </Card>
