@@ -139,7 +139,7 @@ export default function HomePage() {
                   variant="outline"
                   className="w-full rounded-full border-2 hover:bg-gradient-to-r hover:from-blue-500 hover:to-cyan-500 hover:text-white hover:border-transparent shadow-lg hover:shadow-xl transform hover:scale-105 transition-all duration-300 bg-transparent"
                 >
-                  <Link href="https://createnow.gg" target="_blank">Learn More</Link>
+                  <Link href="/" target="_blank">Learn More</Link>
                 </Button>
               </CardContent>
             </Card>
@@ -167,21 +167,21 @@ export default function HomePage() {
 
             <Card className="hover:shadow-2xl transition-all duration-300 rounded-3xl border-0 bg-gradient-to-br from-white to-slate-50 transform hover:scale-105 relative overflow-hidden">
               <div>
-                <img src="assets/img/waved.png" alt="WavedSupport Logo" className="absolute top-4 right-4 w-12 h-12 rounded-full flex items-center justify-center shadow-lg" />
+                <img src="assets/img/WLS Logo_card.png" alt="WLS Logo" className="absolute top-4 right-4 w-12 h-12 rounded-full flex items-center justify-center shadow-lg" />
               </div>
               <CardHeader className="pr-20">
-                <CardTitle>Waved Support</CardTitle>
-                <CardDescription>Support Management</CardDescription>
+                <CardTitle>Wanner Lawn Care Services</CardTitle>
+                <CardDescription>Lawn Care & Property Maintenance</CardDescription>
               </CardHeader>
               <CardContent>
-                <p className="text-slate-600 mb-4">Centralized support for all projects, ensuring consistent and efficient ticket resolution across Tsunami Development's network.</p>
+                <p className="text-slate-600 mb-4">Professional lawn care and property maintenance services, keeping your property looking its best. Reliable, consistent, and tailored to your needs.</p>
                 <Button
                   asChild
                   size="sm"
                   variant="outline"
                   className="w-full rounded-full border-2 hover:bg-gradient-to-r hover:from-purple-500 hover:to-pink-500 hover:text-white hover:border-transparent shadow-lg hover:shadow-xl transform hover:scale-105 transition-all duration-300 bg-transparent"
                 >
-                  <Link href="/">Learn More</Link>
+                  <Link href="https://wannerlawncareservices.com">Learn More</Link>
                 </Button>
               </CardContent>
             </Card>
