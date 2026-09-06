@@ -167,7 +167,7 @@ export default function HomePage() {
 
             <Card className="hover:shadow-2xl transition-all duration-300 rounded-3xl border-0 bg-gradient-to-br from-white to-slate-50 transform hover:scale-105 relative overflow-hidden">
               <div>
-                <img src="assets/img/WLS Logo_card.png" alt="WLS Logo" className="absolute top-4 right-4 w-12 h-12 rounded-full flex items-center justify-center shadow-lg" />
+                <img src="assets/img/wls.png" alt="WLS Logo" className="absolute top-4 right-4 w-12 h-12 rounded-full flex items-center justify-center shadow-lg" />
               </div>
               <CardHeader className="pr-20">
                 <CardTitle>Wanner Lawn Care Services</CardTitle>
