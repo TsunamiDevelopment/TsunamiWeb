@@ -23,10 +23,10 @@ export default function Footer() {
               Building sustainable value for the future.
             </p>
             <div className="space-y-2 text-sm">
-              <div className="flex items-center space-x-2">
+              {/*<div className="flex items-center space-x-2">
                 <MapPin className="h-4 w-4" />
                 <span>N/A</span>
-              </div>
+              </div>*/}
               <div className="flex items-center space-x-2">
                 <Phone className="h-4 w-4" />
                 <span>+1 (435) 850-7344</span>
