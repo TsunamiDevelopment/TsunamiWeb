@@ -19,8 +19,7 @@ export default function Footer() {
               <span className="font-bold text-xl">Tsunami Development</span>
             </div>
             <p className="text-slate-300 mb-6 max-w-md">
-              Driving innovation through strategic development and transformative solutions across multiple industries.
-              Building sustainable value for the future.
+              Exploring new ideas, building things that matter, and growing together across different industries.
             </p>
             <div className="space-y-2 text-sm">
               {/*<div className="flex items-center space-x-2">
@@ -85,7 +84,7 @@ export default function Footer() {
 
         <div className="border-t border-slate-700 mt-12 pt-8">
           <div className="flex flex-col md:flex-row justify-between items-center">
-            <p className="text-slate-400 text-sm">© 2023–{new Date().getFullYear()} Tsunami Development. All rights reserved.</p>
+            <p className="text-slate-400 text-sm">© 2021–{new Date().getFullYear()} Tsunami Development. All rights reserved.</p>
             <p className="text-slate-400 text-sm mt-2 md:mt-0">Building the future, one project at a time.</p>
           </div>
         </div>

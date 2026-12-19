@@ -16,11 +16,11 @@ export default function HomePage() {
               Tsunami Development
             </h1>
             <p className="text-xl md:text-2xl text-slate-200 mb-4 leading-relaxed">
-              Premium Web Design & Hosting Solutions
+              Tailored Web Design & Managed Hosting
             </p>
             <p className="text-lg text-slate-300 mb-8 leading-relaxed max-w-3xl mx-auto">
-              Creating stunning, high-performance websites for businesses worldwide. From custom design to reliable
-              hosting, we deliver complete digital solutions that drive results.
+              Beautifully designed, expertly built, and reliably hosted. 
+              We help you create experiences that help your businesses stand out and grow.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               {/*<Button
@@ -51,7 +51,7 @@ export default function HomePage() {
           <div className="text-center mb-12">
             <h2 className="text-3xl md:text-4xl font-bold mb-4">Our Core Services</h2>
             <p className="text-xl text-slate-600 max-w-2xl mx-auto">
-              Comprehensive web solutions from concept to launch and beyond
+              Everything your website needs, from concept to launch and beyond.
             </p>
           </div>
 
@@ -63,7 +63,7 @@ export default function HomePage() {
               </CardHeader>
               <CardContent>
                 <p className="text-slate-600">
-                  Custom, responsive designs that capture your brand and engage your audience across all devices.
+                  Custom, responsive websites that showcase your brand and look great on every device for your audience.
                 </p>
               </CardContent>
             </Card>
@@ -196,8 +196,7 @@ export default function HomePage() {
         <div className="container mx-auto px-4 text-center">
           <h2 className="text-3xl md:text-4xl font-bold mb-4">Ready to Launch Your Website?</h2>
           <p className="text-xl text-slate-300 mb-8 max-w-2xl mx-auto">
-            Let's create a stunning website that drives results for your business. From design to hosting, we've got you
-            covered.
+            Let's build a website that brings your business online. From design to hosting, we've got you covered.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Button
