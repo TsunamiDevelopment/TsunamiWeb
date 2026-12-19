@@ -139,16 +139,25 @@ export default function HomePage() {
               </CardHeader>
               <CardContent>
                 <p className="text-slate-600 mb-4">
-                  A sleek mod with built-in hosting that makes it easy to launch and manage Minecraft servers, ideal for small groups wanting a smooth, hassle-free experience.
+                  CreateNow was a game server management mod with built-in hosting, designed to make it easy for small groups to launch and manage Minecraft servers.
                 </p>
-                <Button
-                  asChild
-                  size="sm"
-                  variant="outline"
-                  className="w-full rounded-full border-2 hover:bg-gradient-to-r hover:from-blue-500 hover:to-cyan-500 hover:text-white hover:border-transparent shadow-lg hover:shadow-xl transform hover:scale-105 transition-all duration-300 bg-transparent"
-                >
-                  <Link href="/">Learn More</Link>
-                </Button>
+                <div className="group relative w-full">
+                  <span
+                    role="status"
+                    tabIndex={0}
+                    aria-describedby="createnow-archive-tooltip"
+                    className="inline-flex h-9 w-full cursor-help items-center justify-center rounded-full border-2 border-amber-300 bg-amber-100 px-3 text-sm font-medium text-amber-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 focus-visible:ring-offset-2"
+                  >
+                    Recently archived
+                  </span>
+                  <span
+                    id="createnow-archive-tooltip"
+                    role="tooltip"
+                    className="invisible absolute bottom-full left-1/2 z-10 mb-2 w-max max-w-64 -translate-x-1/2 rounded-md bg-slate-900 px-3 py-2 text-center text-xs text-white opacity-0 shadow-lg transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100"
+                  >
+                    CreateNow has been archived and is no longer available.
+                  </span>
+                </div>
               </CardContent>
             </Card>
 
