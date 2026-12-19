@@ -207,6 +207,18 @@ export default function HomePage() {
         </div>
       </section>
       
+      {/* Personal Section */}
+      <section className="py-16 bg-slate-50">
+        <div className="container mx-auto px-4">
+          <div className="text-center mb-12">
+            <h2 className="text-3xl md:text-4xl font-bold mb-4">Not a business?</h2>
+            <p className="text-xl text-slate-600 max-w-2xl mx-auto">
+              We design and host websites for individuals too! Whether you're a content creator, hobbyist, or just want a personal website, we can help you create a space that reflects your personality and interests.
+            </p>
+          </div>
+          </div>
+      </section>
+
 
       {/* CTA Section */}
       <section className="py-16 bg-slate-900 text-white">
