@@ -301,7 +301,7 @@ export default function ContactPage() {
               <Card className="rounded-3xl shadow-lg hover:shadow-2xl transform hover:scale-105 transition-all duration-300 border-0 bg-gradient-to-br from-white to-slate-50">
                 <CardHeader>
                   <CardTitle className="text-2xl">Get in Touch</CardTitle>
-                  <CardDescription>Multiple ways to reach our web design and hosting team.</CardDescription>
+                  <CardDescription>Ways to reach out to our web design and hosting team.</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">
                   <div className="flex items-start space-x-4">
@@ -317,12 +317,12 @@ export default function ContactPage() {
                     <Phone className="h-6 w-6 text-blue-600 mt-1" />
                     <div>
                       <h3 className="font-semibold mb-1">Phone</h3>
-                      <p className="text-slate-600 mb-2">+1 (435) 850-7344</p>
-                      <p className="text-sm text-slate-500">Business hours: 9 AM - 9 PM MST</p>
+                      <p className="text-slate-600 mb-2">--Removed--</p>
+                      <p className="text-sm text-slate-500"> (Unavailable) </p>
                     </div>
                   </div>
 
-                  <div className="flex items-start space-x-4">
+                  {/*<div className="flex items-start space-x-4">
                     <MapPin className="h-6 w-6 text-blue-600 mt-1" />
                     <div>
                       <h3 className="font-semibold mb-1">Address</h3>
@@ -333,7 +333,7 @@ export default function ContactPage() {
                       </p>
                       <p className="text-sm text-slate-500"> (Unavailable) </p>
                     </div>
-                  </div>
+                  </div>*/}
                 </CardContent>
               </Card>
 

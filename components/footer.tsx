@@ -26,10 +26,10 @@ export default function Footer() {
                 <MapPin className="h-4 w-4" />
                 <span>N/A</span>
               </div>*/}
-              <div className="flex items-center space-x-2">
+              {/*<div className="flex items-center space-x-2">
                 <Phone className="h-4 w-4" />
-                <span>+1 (435) 850-7344</span>
-              </div>
+                <span>+1 (123) 456-7890</span>
+              </div>*/}
               <div className="flex items-center space-x-2">
                 <Mail className="h-4 w-4" />
                 <span>contact@tsunamidev.org</span>
