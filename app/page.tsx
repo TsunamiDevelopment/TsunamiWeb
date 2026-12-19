@@ -7,6 +7,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 export default function HomePage() {
   return (
     <div className="flex flex-col min-h-screen">
+      <div
+        role="status"
+        className="border-b border-amber-300 bg-amber-100 px-4 py-4 text-center text-amber-950"
+      >
+        <p className="font-semibold">We are temporarily not accepting new orders.</p>
+        <p className="text-sm">At this time, we do not have an estimated reopening date. We appreciate your patience and understanding.</p>
+      </div>
+
       {/* Hero Section */}
       <section className="relative bg-gradient-to-br from-slate-900 via-blue-900 to-slate-800 text-white py-24 lg:py-32">
         <div className="absolute inset-0 bg-black/20" />
