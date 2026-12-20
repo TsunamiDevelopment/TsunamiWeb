@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { BriefcaseBusiness, FileText, LayoutDashboard, LogOut, Users, Waves, Plus, Trash2 } from "lucide-react"
+import { BriefcaseBusiness, FileText, LayoutDashboard, LogOut, Users, Waves, Plus, Trash2, ShieldCheck } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -10,17 +10,19 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import type { PortalInvoice, PortalProfile, PortalProject } from "@/components/portal/customer-dashboard"
+import { AdminAccountManager } from "@/components/portal/admin-account-manager"
+import type { AdminAccount, AdminAccountEvent } from "@/components/portal/admin-account-types"
 
 type Customer = PortalProfile & { created_at: string }
 type ManagedProject = PortalProject & { user_id: string }
 type ManagedInvoice = PortalInvoice & { user_id: string }
-type View = "overview" | "projects" | "invoices" | "customers"
+type View = "overview" | "projects" | "invoices" | "customers" | "accounts"
 const projectStates = ["planning", "in_progress", "review", "complete", "on_hold"]
 const invoiceStates = ["draft", "sent", "paid", "overdue", "cancelled"]
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })
 const date = (value: string | null) => value ? new Date(`${value}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—"
 
-export function AdminDashboard({ initialCustomers, initialProjects, initialInvoices, adminEmail }: { initialCustomers: Customer[]; initialProjects: ManagedProject[]; initialInvoices: ManagedInvoice[]; adminEmail: string }) {
+export function AdminDashboard({ initialCustomers, initialProjects, initialInvoices, initialAccounts, initialAccountEvents, adminEmail, adminUserId }: { initialCustomers: Customer[]; initialProjects: ManagedProject[]; initialInvoices: ManagedInvoice[]; initialAccounts: AdminAccount[]; initialAccountEvents: AdminAccountEvent[]; adminEmail: string; adminUserId: string }) {
   const [customers, setCustomers] = useState(initialCustomers)
   const [projects, setProjects] = useState(initialProjects)
   const [invoices, setInvoices] = useState(initialInvoices)
@@ -112,6 +114,7 @@ export function AdminDashboard({ initialCustomers, initialProjects, initialInvoi
     { id: "projects", label: "Projects", icon: <BriefcaseBusiness aria-hidden="true" className="size-4" /> },
     { id: "invoices", label: "Invoices", icon: <FileText aria-hidden="true" className="size-4" /> },
     { id: "customers", label: "Customers", icon: <Users aria-hidden="true" className="size-4" /> },
+    { id: "accounts", label: "Accounts", icon: <ShieldCheck aria-hidden="true" className="size-4" /> },
   ]
 
   return (
@@ -131,6 +134,7 @@ export function AdminDashboard({ initialCustomers, initialProjects, initialInvoi
           {view === "projects" && <ProjectsView customers={customers} projects={projects} createProject={createProject} projectName={projectName} setProjectName={setProjectName} projectDescription={projectDescription} setProjectDescription={setProjectDescription} projectCustomer={projectCustomer} setProjectCustomer={setProjectCustomer} projectDueDate={projectDueDate} setProjectDueDate={setProjectDueDate} updateStatus={updateProjectStatus} remove={(id) => deleteRecord("projects", id)} pending={pending} />}
           {view === "invoices" && <InvoicesView customers={customers} invoices={invoices} createInvoice={createInvoice} invoiceCustomer={invoiceCustomer} setInvoiceCustomer={setInvoiceCustomer} invoiceNumber={invoiceNumber} setInvoiceNumber={setInvoiceNumber} invoiceDescription={invoiceDescription} setInvoiceDescription={setInvoiceDescription} invoiceAmount={invoiceAmount} setInvoiceAmount={setInvoiceAmount} invoiceDueDate={invoiceDueDate} setInvoiceDueDate={setInvoiceDueDate} updateStatus={updateInvoiceStatus} remove={(id) => deleteRecord("invoices", id)} pending={pending} />}
           {view === "customers" && <CustomersView customers={customers} selectedId={editCustomerId} editName={editName} setEditName={setEditName} editCompany={editCompany} setEditCompany={setEditCompany} selectCustomer={selectCustomer} updateCustomer={updateCustomer} pending={pending} />}
+          {view === "accounts" && <AdminAccountManager initialData={{ accounts: initialAccounts, events: initialAccountEvents }} adminUserId={adminUserId} />}
         </section>
       </div>
     </main>
