@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { ArrowLeft, ArrowRight, Waves } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
 import { Button } from "@/components/ui/button"
@@ -14,7 +14,7 @@ function getSignUpMessage(error: unknown) {
   if (code === "weak_password") return "Please choose a stronger password."
   if (code === "email_address_invalid") return "Please enter a valid email address."
   if (code === "email_address_not_authorized") return "We can’t send confirmation email to that address. Please contact us for help."
-  if (code === "over_email_send_rate_limit" || status === 429) return "Too many attempts. Please wait and try again."
+  if (code === "over_email_send_rate_limit" || status === 429) return "Too many attempts. Please wait before retrying. If you already submitted signup, check your inbox or try signing in."
   return "We couldn’t create your account. Please check your details and try again."
 }
 
@@ -26,24 +26,35 @@ export function SignupForm() {
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState("")
   const [complete, setComplete] = useState(false)
+  const submissionInFlight = useRef(false)
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (submissionInFlight.current) return
+
+    submissionInFlight.current = true
     setPending(true)
     setMessage("")
-    const supabase = createClient()
-    const { error } = await supabase.auth.signUp({
-      email: email.trim(),
-      password,
-      options: {
-        emailRedirectTo: process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL ?? `${window.location.origin}/auth/callback`,
-        data: { display_name: displayName.trim(), company_name: companyName.trim() },
-      },
-    })
 
-    if (error) setMessage(getSignUpMessage(error))
-    else setComplete(true)
-    setPending(false)
+    try {
+      const supabase = createClient()
+      const { error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          emailRedirectTo: process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL ?? `${window.location.origin}/auth/callback`,
+          data: { display_name: displayName.trim(), company_name: companyName.trim() },
+        },
+      })
+
+      if (error) setMessage(getSignUpMessage(error))
+      else setComplete(true)
+    } catch {
+      setMessage("We couldn’t reach the account service. Please check your connection and try again.")
+    } finally {
+      submissionInFlight.current = false
+      setPending(false)
+    }
   }
 
   return (
