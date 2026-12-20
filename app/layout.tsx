@@ -2,8 +2,7 @@ import type React from "react"
 import type { Metadata } from "next"
 import { Inter } from "next/font/google"
 
-import Footer from "@/components/footer"
-import Navbar from "@/components/navbar"
+import { SiteChrome } from "@/components/site-chrome"
 import { ThemeProvider } from "@/components/theme-provider"
 
 import "./globals.css"
@@ -11,8 +10,8 @@ import "./globals.css"
 const inter = Inter({ subsets: ["latin"] })
 
 export const metadata: Metadata = {
-  title: "Tsunami Development",
-  description: "Premium Web Design & Hosting Solutions",
+  title: { default: "Tsunami Development", template: "%s | Tsunami Development" },
+  description: "Premium web design, managed hosting, and a secure client portal for project updates and invoices.",
   icons: [
     {
       rel: "icon",
@@ -28,12 +27,10 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className="bg-background" suppressHydrationWarning>
       <body className={inter.className}>
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
-          <Navbar />
-          <main>{children}</main>
-          <Footer />
+          <SiteChrome>{children}</SiteChrome>
         </ThemeProvider>
       </body>
     </html>
