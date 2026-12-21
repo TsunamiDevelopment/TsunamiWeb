@@ -8,6 +8,7 @@ export type AdminAccount = {
   emailConfirmedAt: string | null
   isAdmin: boolean
   isDisabled: boolean
+  roles: { id: string; name: string }[]
 }
 
 export type AdminAccountEvent = {
@@ -24,4 +25,5 @@ export type AdminAccountEvent = {
 export type AdminAccountData = {
   accounts: AdminAccount[]
   events: AdminAccountEvent[]
+  roles: import("@/components/portal/admin-role-types").AdminRole[]
 }

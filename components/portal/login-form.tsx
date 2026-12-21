@@ -43,22 +43,25 @@ export function LoginForm({ notice }: LoginFormProps) {
       return
     }
 
-    const { data: isAdmin, error: roleError } = await supabase.rpc("is_admin")
-    if (roleError) {
+    const [{ data: isAdmin, error: roleError }, { data: canOpenWorkspace, error: permissionError }] = await Promise.all([
+      supabase.rpc("is_admin"),
+      supabase.rpc("has_permission", { required_permission: "workspace.view" }),
+    ])
+    if (roleError || permissionError) {
       await supabase.auth.signOut()
       setError("We couldn’t verify account access. Please try again shortly.")
       setPending(false)
       return
     }
 
-    if (mode === "admin" && !isAdmin) {
+    if (mode === "admin" && !isAdmin && !canOpenWorkspace) {
       await supabase.auth.signOut()
       setError("This account doesn’t have administrator access.")
       setPending(false)
       return
     }
 
-    router.replace(isAdmin ? "/admin" : "/portal")
+    router.replace(isAdmin || (mode === "admin" && canOpenWorkspace) ? "/admin" : "/portal")
     router.refresh()
   }
 
