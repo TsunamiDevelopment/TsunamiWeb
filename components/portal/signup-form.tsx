@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ArrowLeft, ArrowRight, Waves } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
 import { Button } from "@/components/ui/button"
@@ -18,6 +18,27 @@ function getSignUpMessage(error: unknown) {
   return "We couldn’t create your account. Please check your details and try again."
 }
 
+type PendingProject = {
+  firstName: string
+  lastName: string
+  email: string
+  company: string
+  projectType: string
+  budget: string
+  message: string
+}
+
+function projectTypeLabel(value: string) {
+  return ({
+    "new-website": "New Website Design",
+    redesign: "Website Redesign",
+    ecommerce: "E-Commerce Store",
+    hosting: "Web Hosting",
+    maintenance: "Website Maintenance",
+    other: "Website Project",
+  } as Record<string, string>)[value] ?? "Website Project"
+}
+
 export function SignupForm() {
   const [displayName, setDisplayName] = useState("")
   const [companyName, setCompanyName] = useState("")
@@ -26,7 +47,22 @@ export function SignupForm() {
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState("")
   const [complete, setComplete] = useState(false)
+  const [pendingProject, setPendingProject] = useState<PendingProject | null>(null)
   const submissionInFlight = useRef(false)
+
+  useEffect(() => {
+    const stored = window.sessionStorage.getItem("pendingProject")
+    if (!stored) return
+    try {
+      const project = JSON.parse(stored) as PendingProject
+      setPendingProject(project)
+      setDisplayName(`${project.firstName} ${project.lastName}`.trim())
+      setCompanyName(project.company)
+      setEmail(project.email)
+    } catch {
+      window.sessionStorage.removeItem("pendingProject")
+    }
+  }, [])
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -38,17 +74,33 @@ export function SignupForm() {
 
     try {
       const supabase = createClient()
+      const project = pendingProject ? {
+        name: projectTypeLabel(pendingProject.projectType),
+        description: [
+          pendingProject.message,
+          `Project type: ${projectTypeLabel(pendingProject.projectType)}`,
+          pendingProject.budget ? `Budget: ${pendingProject.budget}` : "",
+        ].filter(Boolean).join("\n\n"),
+        due_date: null,
+        source: "contact_form",
+        project_type: pendingProject.projectType,
+        budget: pendingProject.budget,
+        requestId: crypto.randomUUID(),
+      } : null
       const { error } = await supabase.auth.signUp({
         email: email.trim(),
         password,
         options: {
           emailRedirectTo: process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL ?? `${window.location.origin}/auth/callback`,
-          data: { display_name: displayName.trim(), company_name: companyName.trim() },
+          data: { display_name: displayName.trim(), company_name: companyName.trim(), pending_project: project },
         },
       })
 
       if (error) setMessage(getSignUpMessage(error))
-      else setComplete(true)
+      else {
+        window.sessionStorage.removeItem("pendingProject")
+        setComplete(true)
+      }
     } catch {
       setMessage("We couldn’t reach the account service. Please check your connection and try again.")
     } finally {

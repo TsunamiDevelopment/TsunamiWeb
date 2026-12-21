@@ -2,6 +2,38 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Keep the client project lock notice immediately below the project dialog description. */
+form:has(#edit-project-name) > div:has(> p.text-sm.font-medium) {
+  order: -2;
+}
+
+form:has(#edit-project-name) > div:has(> div > p.text-sm.text-muted-foreground) {
+  order: -1;
+}
+
+/* Once a project leaves the created stage, hide the client-editable name and goals fields. */
+form:has(#edit-project-name:disabled) > div:has(> #edit-project-name),
+form:has(#edit-project-description:disabled) > div:has(> #edit-project-description),
+form:has(#edit-project-due-date:disabled) > div:has(> #edit-project-due-date) {
+  display: none;
+}
+
+/* Client project updates use the same conversational bubble treatment as admin messages. */
+div:has(> p.text-xs.font-semibold.uppercase.tracking-wide.text-muted-foreground) > div > div[class*="bg-muted/40"] {
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--background));
+  box-shadow: 0 1px 2px hsl(var(--foreground) / 0.04);
+}
+
+/* Keep project previews compact; the full activity feed remains in the project dialog. */
+button div:has(> p.text-xs.font-semibold.uppercase.tracking-wide.text-muted-foreground) {
+  display: none;
+}
+
+button form {
+  display: none;
+}
+
 @layer base {
   :root {
     --background: 0 0% 100%;
