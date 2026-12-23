@@ -20,6 +20,9 @@ export async function POST(request: Request, { params }: Context) {
   const admin = createAdminServiceClient()
   const { data: project } = await admin.from("projects").select("id,workflow_stage,approval_status,status").eq("id", projectId).eq("user_id", user.id).maybeSingle()
   if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 })
+  if (project.status === "complete" || project.workflow_stage === "finished") {
+    return NextResponse.json({ error: "Communication is closed because this project is complete." }, { status: 409 })
+  }
 
   const { error: updateError } = await admin.from("project_updates").insert({ project_id: projectId, actor_user_id: user.id, update_type: "client_response", title: "Client response", message, attachment_path: attachmentPath, attachment_name: attachmentName })
   if (updateError) return NextResponse.json({ error: "Your response could not be saved." }, { status: 503 })
