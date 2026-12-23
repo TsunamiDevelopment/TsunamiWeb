@@ -1483,6 +1483,9 @@ export function AdminProjectPage({
   const setNotice = useStatusNotice()
   const [pending, setPending] = useState(false)
   const [projectUpdatesVersion, setProjectUpdatesVersion] = useState(0)
+  const [activeProjectTab, setActiveProjectTab] = useState<
+    "workflow" | "brief" | "review-history"
+  >("workflow")
 
   const workflowStage = projectWorkflowStage(project)
   const projectBrief = parseProjectBrief(project.description ?? "")
@@ -2411,6 +2414,140 @@ export function AdminProjectPage({
           </CardContent>
         </Card>
 
+        <div className="mb-6 flex gap-1 border-b border-slate-200" role="tablist" aria-label="Project details">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeProjectTab === "workflow"}
+            className={`border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
+              activeProjectTab === "workflow"
+                ? "border-primary text-primary"
+                : "border-transparent text-muted-foreground hover:border-slate-300 hover:text-foreground"
+            }`}
+            onClick={() => setActiveProjectTab("workflow")}
+          >
+            Workflow
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeProjectTab === "brief"}
+            className={`border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
+              activeProjectTab === "brief"
+                ? "border-primary text-primary"
+                : "border-transparent text-muted-foreground hover:border-slate-300 hover:text-foreground"
+            }`}
+            onClick={() => setActiveProjectTab("brief")}
+          >
+            Project brief
+          </button>
+          {reviewSubmissions.length > 0 && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeProjectTab === "review-history"}
+              className={`border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
+                activeProjectTab === "review-history"
+                  ? "border-primary text-primary"
+                  : "border-transparent text-muted-foreground hover:border-slate-300 hover:text-foreground"
+              }`}
+              onClick={() => setActiveProjectTab("review-history")}
+            >
+              Review history
+            </button>
+          )}
+        </div>
+
+        {activeProjectTab === "brief" && (
+          <Card className="mb-6">
+            <CardHeader>
+              <CardTitle>Project brief</CardTitle>
+              <CardDescription>
+                Customer requirements and requested services.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-hidden rounded-lg border bg-background divide-y divide-border/70">
+                {projectBrief.requestedServices && (
+                  <div className="bg-muted/20 px-3.5 py-3">
+                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      Requested services
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {projectBrief.requestedServices
+                        .split(/,\s*/)
+                        .filter(Boolean)
+                        .map((service) => (
+                          <Badge
+                            key={service}
+                            variant="outline"
+                            className="border-primary/15 bg-background font-medium text-foreground"
+                          >
+                            {service}
+                          </Badge>
+                        ))}
+                    </div>
+                  </div>
+                )}
+                {projectBrief.websiteCreatedByTsunami && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-3">
+                    <p className="text-sm text-muted-foreground">
+                      Existing website created by Tsunami
+                    </p>
+                    <Badge
+                      variant="outline"
+                      className={
+                        projectBrief.websiteCreatedByTsunami.trim().toLowerCase() === "yes"
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                          : projectBrief.websiteCreatedByTsunami.trim().toLowerCase() === "no"
+                            ? "border-slate-200 bg-slate-50 text-slate-700"
+                            : ""
+                      }
+                    >
+                      {projectBrief.websiteCreatedByTsunami}
+                    </Badge>
+                  </div>
+                )}
+                {projectBrief.needs && (
+                  <div className="px-3.5 py-3">
+                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      What the customer needs
+                    </p>
+                    <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-6">
+                      {projectBrief.needs}
+                    </p>
+                  </div>
+                )}
+                {projectBrief.goals && (
+                  <div className="px-3.5 py-3">
+                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      Goals and requirements
+                    </p>
+                    <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-6">
+                      {projectBrief.goals}
+                    </p>
+                  </div>
+                )}
+                {projectBrief.additionalDetails.length > 0 && (
+                  <div className="px-3.5 py-3">
+                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      Additional project information
+                    </p>
+                    <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-6">
+                      {projectBrief.additionalDetails.join("\n\n")}
+                    </p>
+                  </div>
+                )}
+                {!project.description?.trim() && (
+                  <p className="border-dashed p-4 text-sm text-muted-foreground">
+                    No project details have been added yet.
+                  </p>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         <Dialog
           open={statusEditorOpen}
           onOpenChange={(open) => {
@@ -2466,6 +2603,7 @@ export function AdminProjectPage({
           </DialogContent>
         </Dialog>
 
+        {activeProjectTab === "workflow" && (
         <div className="space-y-6">
             <Card>
               <CardHeader>
@@ -2475,94 +2613,8 @@ export function AdminProjectPage({
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="grid gap-7 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
+                <div className="grid gap-7">
                   <section className="flex flex-col gap-5 lg:contents">
-                    <div className="order-2 space-y-4 lg:order-2 lg:col-start-2">
-                      <div>
-                        <h3 className="text-sm font-semibold">Project brief</h3>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          Customer requirements and requested services.
-                        </p>
-                      </div>
-                      <div className="overflow-hidden rounded-lg border bg-background divide-y divide-border/70">
-                        {projectBrief.requestedServices && (
-                          <div className="bg-muted/20 px-3.5 py-3">
-                            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                              Requested services
-                            </p>
-                            <div className="mt-2 flex flex-wrap gap-1.5">
-                              {projectBrief.requestedServices
-                                .split(/,\s*/)
-                                .filter(Boolean)
-                                .map((service) => (
-                                  <Badge
-                                    key={service}
-                                    variant="outline"
-                                    className="border-primary/15 bg-background font-medium text-foreground"
-                                  >
-                                    {service}
-                                  </Badge>
-                                ))}
-                            </div>
-                          </div>
-                        )}
-                        {projectBrief.websiteCreatedByTsunami && (
-                          <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-3">
-                            <p className="text-sm text-muted-foreground">
-                              Existing website created by Tsunami
-                            </p>
-                            <Badge
-                              variant="outline"
-                              className={
-                                projectBrief.websiteCreatedByTsunami.trim().toLowerCase() === "yes"
-                                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                                  : projectBrief.websiteCreatedByTsunami.trim().toLowerCase() === "no"
-                                    ? "border-slate-200 bg-slate-50 text-slate-700"
-                                    : ""
-                              }
-                            >
-                              {projectBrief.websiteCreatedByTsunami}
-                            </Badge>
-                          </div>
-                        )}
-                        {projectBrief.needs && (
-                          <div className="px-3.5 py-3">
-                            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                              What the customer needs
-                            </p>
-                            <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-6">
-                              {projectBrief.needs}
-                            </p>
-                          </div>
-                        )}
-                        {projectBrief.goals && (
-                          <div className="px-3.5 py-3">
-                            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                              Goals and requirements
-                            </p>
-                            <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-6">
-                              {projectBrief.goals}
-                            </p>
-                          </div>
-                        )}
-                        {projectBrief.additionalDetails.length > 0 && (
-                          <div className="px-3.5 py-3">
-                            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                              Additional project information
-                            </p>
-                            <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-6">
-                              {projectBrief.additionalDetails.join("\n\n")}
-                            </p>
-                          </div>
-                        )}
-                        {!project.description?.trim() && (
-                          <p className="border-dashed p-4 text-sm text-muted-foreground">
-                            No project details have been added yet.
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
                     <div className={`order-1 rounded-xl border p-4 lg:order-1 lg:col-start-1 ${
                       workflowStage === "needs_details"
                         ? "border-amber-200 bg-amber-50/70"
@@ -2783,10 +2835,6 @@ export function AdminProjectPage({
                           </div>
                         )}
                       </form>
-                    )}
-
-                    {reviewSubmissions.length > 0 && (
-                      <AdminReviewHistory projectId={project.id} submissions={reviewSubmissions} />
                     )}
 
                     {workflowStage === "review" && invoiceFormOpen && (
@@ -3266,6 +3314,10 @@ export function AdminProjectPage({
             </CardContent>
           </Card>
         </div>
+        )}
+        {activeProjectTab === "review-history" && reviewSubmissions.length > 0 && (
+          <AdminReviewHistory projectId={project.id} submissions={reviewSubmissions} />
+        )}
       </div>
         </section>
       </div>

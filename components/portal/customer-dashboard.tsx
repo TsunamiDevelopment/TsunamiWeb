@@ -2185,13 +2185,9 @@ export function CustomerProjectPage({
   const [projectDueDate, setProjectDueDate] = useState(
     initialProject.due_date ?? "",
   )
-  const [reviewDecisionPending, setReviewDecisionPending] = useState(false)
-  const [reviewDeclineReason, setReviewDeclineReason] = useState("")
-  const [reviewAttachmentUrl, setReviewAttachmentUrl] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const setNotice = useStatusNotice()
   const [pending, setPending] = useState(false)
-  const [reviewFileUrls, setReviewFileUrls] = useState<Record<string, string>>({})
   const activeReviewSubmission = reviewSubmissions.find(
     (submission) => submission.status === "pending",
   )
@@ -2262,91 +2258,7 @@ export function CustomerProjectPage({
     }
   }, [initialProject.id])
 
-  useEffect(() => {
-    let active = true
-    const files = reviewSubmissions.flatMap((submission) => submission.project_review_files)
-    if (!files.length) {
-      setReviewFileUrls({})
-      return
-    }
-    void Promise.all(
-      files.map(async (file) => {
-        const { data } = await createClient()
-          .storage
-          .from("project-attachments")
-          .createSignedUrl(file.storage_path, 3600)
-        return data?.signedUrl ? [file.id, data.signedUrl] as const : null
-      }),
-    ).then((entries) => {
-      if (active) {
-        setReviewFileUrls(Object.fromEntries(entries.filter((entry): entry is readonly [string, string] => Boolean(entry))))
-      }
-    })
-    return () => {
-      active = false
-    }
-  }, [reviewSubmissions])
-
-  useEffect(() => {
-    let active = true
-    if (!project.review_attachment_path) {
-      setReviewAttachmentUrl(null)
-      return
-    }
-
-    void createClient()
-      .storage
-      .from("project-attachments")
-      .createSignedUrl(project.review_attachment_path, 3600)
-      .then(({ data }) => {
-        if (active) setReviewAttachmentUrl(data?.signedUrl ?? null)
-      })
-
-    return () => {
-      active = false
-    }
-  }, [project.review_attachment_path])
-
   const canEdit = project.status === "planning"
-
-  async function respondToReview(
-    decision: "approved" | "declined" | "needs_details",
-  ) {
-    if (decision !== "approved" && !reviewDeclineReason.trim()) return
-    const activeSubmission = reviewSubmissions.find(
-      (submission) => submission.status === "pending",
-    )
-
-    setReviewDecisionPending(true)
-    try {
-      const response = await fetch(`/api/portal/projects/${project.id}/review-response`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          decision,
-          submissionId: activeSubmission?.id,
-          reason: reviewDeclineReason.trim(),
-        }),
-      })
-      const result = (await response.json().catch(() => null)) as { error?: string } | null
-      if (!response.ok) {
-        setNotice(result?.error ?? "The review decision could not be saved.")
-        return
-      }
-      setNotice(
-        decision === "approved"
-          ? "Review materials approved."
-          : decision === "needs_details"
-            ? "Your questions were sent to the project team."
-            : "Review materials denied.",
-      )
-      router.refresh()
-    } catch {
-      setNotice("The review decision could not be saved.")
-    } finally {
-      setReviewDecisionPending(false)
-    }
-  }
 
   async function saveProjectDetails(
     event: React.FormEvent<HTMLFormElement>,
@@ -2585,89 +2497,32 @@ export function CustomerProjectPage({
           </section>
         )}
 
-        {project.workflow_stage === "review" &&
-          (project.review_attachment_name || reviewSubmissions.length > 0) && (
-          <Card className="mt-6 border-amber-200 bg-amber-50/60 shadow-sm">
-            <CardHeader>
-              <CardTitle className="text-lg">Review materials</CardTitle>
-              <CardDescription>
-                {activeReviewSubmission
-                  ? `Revision ${activeReviewSubmission.revision} is awaiting your review.`
-                  : "Review history for this project."}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              {reviewSubmissions.length > 0 ? (
-                <ReviewSubmissionGallery
-                  submissions={reviewSubmissions}
-                  fileUrls={reviewFileUrls}
-                />
-              ) : reviewAttachmentUrl ? (
-                <a
-                  href={reviewAttachmentUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex w-fit items-center gap-2 text-sm font-medium text-primary hover:underline"
-                >
-                  <FileText aria-hidden="true" className="size-4" />
-                  Open {project.review_attachment_name}
-                  <ArrowUpRight aria-hidden="true" className="size-4" />
-                </a>
-              ) : (
-                <p className="text-sm text-slate-600">The review file is loading…</p>
-              )}
-
-              {(activeReviewSubmission?.status === "pending" ||
-                (!reviewSubmissions.length && project.customer_review_status === "pending")) && (
-                <div className="flex flex-col gap-3 border-t border-amber-200 pt-4">
-                  <p className="text-sm font-medium text-slate-800">
-                    Approve the materials, request more details, or deny the submission.
-                  </p>
-                  <Textarea
-                    value={reviewDeclineReason}
-                    onChange={(event) => setReviewDeclineReason(event.target.value)}
-                    maxLength={2000}
-                    placeholder="Optional for approval. Required for more details or denial."
-                    className="min-h-24 resize-y bg-white"
-                  />
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      disabled={reviewDecisionPending}
-                      onClick={() => void respondToReview("approved")}
-                    >
-                      Approve materials
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={reviewDecisionPending || !reviewDeclineReason.trim()}
-                      onClick={() => void respondToReview("needs_details")}
-                    >
-                      Request more details
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={reviewDecisionPending || !reviewDeclineReason.trim()}
-                      onClick={() => void respondToReview("declined")}
-                    >
-                      Deny submission
-                    </Button>
-                  </div>
-                </div>
-              )}
-
-              {project.customer_review_status === "approved" && (
-                <p className="text-sm font-medium text-emerald-700">You approved these materials.</p>
-              )}
-              {project.customer_review_status === "declined" && !activeReviewSubmission && (
-                <p className="text-sm text-slate-700">
-                  Denied: {project.customer_review_reason}
+        {(activeReviewSubmission ||
+          (project.workflow_stage === "review" && project.review_attachment_name)) && (
+          <section className="mt-6 flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:px-5">
+            <div className="flex min-w-0 items-start gap-3">
+              <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-white text-amber-700 shadow-sm">
+                <Eye aria-hidden="true" className="size-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-slate-900">
+                  Review materials are ready
                 </p>
-              )}
-            </CardContent>
-          </Card>
+                <p className="mt-1 text-sm leading-5 text-slate-600">
+                  Open the review page to view the latest files and share your feedback.
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              className="w-full shrink-0 sm:w-auto"
+              onClick={() => router.push(`/portal/projects/${project.id}/review`)}
+            >
+              Review materials
+              <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
+            </Button>
+          </section>
         )}
 
         <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1.08fr)_minmax(20rem,0.92fr)] lg:gap-8">
@@ -2816,6 +2671,238 @@ export function CustomerProjectPage({
   )
 }
 
+export function CustomerReviewPage({
+  project,
+  reviewSubmissions,
+}: {
+  project: PortalProject
+  reviewSubmissions: PortalReviewSubmission[]
+}) {
+  const router = useRouter()
+  const setNotice = useStatusNotice()
+  const [reviewDecisionPending, setReviewDecisionPending] = useState(false)
+  const [reviewDeclineReason, setReviewDeclineReason] = useState("")
+  const [reviewFileUrls, setReviewFileUrls] = useState<Record<string, string>>({})
+  const [reviewAttachmentUrl, setReviewAttachmentUrl] = useState<string | null>(null)
+  const activeReviewSubmission = reviewSubmissions.find(
+    (submission) => submission.status === "pending",
+  )
+
+  useEffect(() => {
+    let active = true
+    const files = reviewSubmissions.flatMap((submission) => submission.project_review_files)
+    if (!files.length) {
+      setReviewFileUrls({})
+      return
+    }
+
+    void Promise.all(
+      files.map(async (file) => {
+        const { data } = await createClient()
+          .storage
+          .from("project-attachments")
+          .createSignedUrl(file.storage_path, 3600)
+        return data?.signedUrl ? [file.id, data.signedUrl] as const : null
+      }),
+    ).then((entries) => {
+      if (active) {
+        setReviewFileUrls(
+          Object.fromEntries(
+            entries.filter(
+              (entry): entry is readonly [string, string] => Boolean(entry),
+            ),
+          ),
+        )
+      }
+    })
+
+    return () => {
+      active = false
+    }
+  }, [reviewSubmissions])
+
+  useEffect(() => {
+    let active = true
+    if (!project.review_attachment_path) {
+      setReviewAttachmentUrl(null)
+      return
+    }
+
+    void createClient()
+      .storage
+      .from("project-attachments")
+      .createSignedUrl(project.review_attachment_path, 3600)
+      .then(({ data }) => {
+        if (active) setReviewAttachmentUrl(data?.signedUrl ?? null)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [project.review_attachment_path])
+
+  async function respondToReview(
+    decision: "approved" | "declined" | "needs_details",
+  ) {
+    if (decision !== "approved" && !reviewDeclineReason.trim()) return
+
+    setReviewDecisionPending(true)
+    try {
+      const response = await fetch(`/api/portal/projects/${project.id}/review-response`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          decision,
+          submissionId: activeReviewSubmission?.id,
+          reason: reviewDeclineReason.trim(),
+        }),
+      })
+      const result = (await response.json().catch(() => null)) as { error?: string } | null
+      if (!response.ok) {
+        setNotice(result?.error ?? "The review decision could not be saved.")
+        return
+      }
+      setNotice(
+        decision === "approved"
+          ? "Review materials approved."
+          : decision === "needs_details"
+            ? "Your questions were sent to the project team."
+            : "Review materials denied.",
+      )
+      router.refresh()
+    } catch {
+      setNotice("The review decision could not be saved.")
+    } finally {
+      setReviewDecisionPending(false)
+    }
+  }
+
+  return (
+    <main className="min-h-screen bg-slate-50 text-foreground">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <button
+            type="button"
+            onClick={() => router.push(`/portal/projects/${project.id}`)}
+            className="flex items-center gap-3 font-semibold"
+          >
+            <span className="inline-flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+              <Waves aria-hidden="true" className="size-5" />
+            </span>
+            <span>
+              Tsunami <span className="font-normal text-muted-foreground">Client portal</span>
+            </span>
+          </button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => router.push(`/portal/projects/${project.id}`)}
+          >
+            <ArrowLeft aria-hidden="true" data-icon="inline-start" />
+            Back to project
+          </Button>
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-5xl px-4 pb-10 pt-6 sm:px-6 lg:px-8 lg:pt-8">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+          Project review
+        </p>
+        <div className="mt-2 flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+          <div>
+            <h1 className="text-3xl font-semibold tracking-tight text-slate-950">
+              Review materials
+            </h1>
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              {activeReviewSubmission
+                ? `Revision ${activeReviewSubmission.revision} is awaiting your review.`
+                : "Review the latest project materials and your previous submissions."}
+            </p>
+          </div>
+          <Badge className="w-fit border-amber-200 bg-amber-50 text-amber-800">
+            {activeReviewSubmission ? "Awaiting your review" : "Review history"}
+          </Badge>
+        </div>
+
+        <Card className="mt-6 border-amber-200 bg-amber-50/60 shadow-sm">
+          <CardContent className="flex flex-col gap-3 p-4 sm:p-5">
+            {reviewSubmissions.length > 0 ? (
+              <ReviewSubmissionGallery
+                submissions={reviewSubmissions}
+                fileUrls={reviewFileUrls}
+              />
+            ) : reviewAttachmentUrl ? (
+              <a
+                href={reviewAttachmentUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex w-fit items-center gap-2 text-sm font-medium text-primary hover:underline"
+              >
+                <FileText aria-hidden="true" className="size-4" />
+                Open {project.review_attachment_name ?? "review file"}
+                <ArrowUpRight aria-hidden="true" className="size-4" />
+              </a>
+            ) : (
+              <p className="text-sm text-slate-600">The review file is loading…</p>
+            )}
+
+            {(activeReviewSubmission?.status === "pending" ||
+              (!reviewSubmissions.length && project.customer_review_status === "pending")) && (
+              <div className="flex flex-col gap-3 border-t border-amber-200 pt-3">
+                <p className="text-sm font-medium text-slate-800">
+                  Approve the materials, request more details, or deny the submission.
+                </p>
+                <Textarea
+                  value={reviewDeclineReason}
+                  onChange={(event) => setReviewDeclineReason(event.target.value)}
+                  maxLength={2000}
+                  placeholder="Optional for approval. Required for more details or denial."
+                  className="min-h-24 resize-y bg-white"
+                />
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    disabled={reviewDecisionPending}
+                    onClick={() => void respondToReview("approved")}
+                  >
+                    Approve materials
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={reviewDecisionPending || !reviewDeclineReason.trim()}
+                    onClick={() => void respondToReview("needs_details")}
+                  >
+                    Request more details
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={reviewDecisionPending || !reviewDeclineReason.trim()}
+                    onClick={() => void respondToReview("declined")}
+                  >
+                    Deny submission
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {project.customer_review_status === "approved" && (
+              <p className="text-sm font-medium text-emerald-700">You approved these materials.</p>
+            )}
+            {project.customer_review_status === "declined" && !activeReviewSubmission && (
+              <p className="text-sm text-slate-700">
+                Denied: {project.customer_review_reason}
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </main>
+  )
+}
+
 function ReviewSubmissionGallery({
   submissions,
   fileUrls,
@@ -2836,7 +2923,7 @@ function ReviewSubmissionGallery({
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
         <span className="font-medium">Revision {submission.revision}</span>
         <span>
@@ -2850,7 +2937,7 @@ function ReviewSubmissionGallery({
         </span>
       </div>
 
-      <div className="relative h-[260px] overflow-hidden rounded-lg border border-amber-200 bg-slate-100 sm:h-[400px] lg:h-[440px]">
+      <div className="mx-auto h-[200px] w-full max-w-[650px] overflow-hidden rounded-lg border border-amber-200 bg-slate-100 sm:h-[250px] lg:h-[280px]">
         {!fileUrl ? (
           <div className="flex h-full items-center justify-center text-sm text-slate-500">
             File preview is loading…
@@ -2867,7 +2954,7 @@ function ReviewSubmissionGallery({
         ) : (
           <button
             type="button"
-            className="group block w-full cursor-zoom-in"
+            className="group relative block h-full w-full cursor-zoom-in"
             onClick={() => setPreviewOpen(true)}
             aria-label={`Enlarge ${file.original_filename}`}
           >
@@ -2883,7 +2970,7 @@ function ReviewSubmissionGallery({
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-3">
+      <div className="mx-auto flex w-full max-w-[650px] items-center justify-between gap-2">
         <Button
           type="button"
           variant="outline"
@@ -2909,10 +2996,21 @@ function ReviewSubmissionGallery({
         </Button>
       </div>
 
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="mx-auto h-8 w-full px-3 text-xs text-slate-600 sm:w-auto"
+        onClick={() => setPreviewOpen(true)}
+      >
+        <Maximize2 aria-hidden="true" data-icon="inline-start" />
+        View Full Gallery
+      </Button>
+
       {submissions.length > 1 && (
-        <div className="border-t border-amber-200 pt-3 text-xs text-slate-600">
+        <div className="mx-auto w-full max-w-[650px] rounded-md border-t border-amber-200 pt-2 text-xs text-slate-600">
           <p className="font-medium">Previous submissions</p>
-          <ul className="mt-1 space-y-1">
+          <ul className="mt-0.5 space-y-0.5">
             {submissions.slice(1).map((item) => (
               <li key={item.id} className="flex justify-between gap-3">
                 <span>Revision {item.revision}</span>
@@ -2935,7 +3033,7 @@ function ReviewSubmissionGallery({
       )}
 
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-        <DialogContent className="max-w-6xl border-slate-700 bg-slate-950 p-3 text-white sm:p-5">
+        <DialogContent className="h-[calc(100vh-1rem)] max-h-none w-[calc(100vw-1rem)] max-w-none border-slate-700 bg-slate-950 p-3 text-white sm:rounded-xl sm:p-5">
           <DialogHeader>
             <DialogTitle className="truncate pr-8 text-left text-sm text-white">
               {file.original_filename}
@@ -2944,7 +3042,7 @@ function ReviewSubmissionGallery({
               {activeFileIndex + 1} of {files.length}
             </DialogDescription>
           </DialogHeader>
-          <div className="flex items-center gap-3">
+          <div className="flex min-h-0 flex-1 items-center gap-3">
             <Button
               type="button"
               variant="outline"
@@ -2956,20 +3054,20 @@ function ReviewSubmissionGallery({
             >
               <ChevronLeft aria-hidden="true" className="size-5" />
             </Button>
-            <div className="flex min-h-[55vh] flex-1 items-center justify-center overflow-hidden rounded-md bg-slate-900">
+            <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-md bg-slate-900">
               {fileUrl && file.mime_type === "video/mp4" ? (
                 <video
                   key={`full-${file.id}`}
                   src={fileUrl}
                   controls
-                  className="max-h-[75vh] max-w-full object-contain"
+                  className="max-h-full max-w-full object-contain"
                   aria-label={file.original_filename}
                 />
               ) : fileUrl ? (
                 <img
                   src={fileUrl}
                   alt={file.original_filename}
-                  className="max-h-[75vh] max-w-full object-contain"
+                  className="max-h-full max-w-full object-contain"
                 />
               ) : (
                 <p className="text-sm text-slate-400">File preview is loading…</p>
