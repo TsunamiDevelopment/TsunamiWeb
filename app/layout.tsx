@@ -4,6 +4,7 @@ import { Inter } from "next/font/google"
 
 import { SiteChrome } from "@/components/site-chrome"
 import { ThemeProvider } from "@/components/theme-provider"
+import { Toaster } from "@/components/ui/sonner"
 
 import "./globals.css"
 
@@ -31,6 +32,7 @@ export default function RootLayout({
       <body className={inter.className}>
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
           <SiteChrome>{children}</SiteChrome>
+          <Toaster position="top-right" duration={6000} />
         </ThemeProvider>
       </body>
     </html>

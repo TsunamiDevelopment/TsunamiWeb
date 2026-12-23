@@ -41,12 +41,11 @@ import type {
 } from "@/components/portal/admin-account-types"
 import type { AdminRole } from "@/components/portal/admin-role-types"
 import { rolePermissions } from "@/components/portal/admin-role-types"
-import type { PortalProfile } from "@/components/portal/customer-dashboard"
+import { useStatusNotice } from "@/components/portal/use-status-notice"
 
 type Action = "approve_email" | "disable" | "enable"
-type Customer = PortalProfile & { created_at: string }
-type AccountChannel = "directory" | "customers" | "roles" | "activity"
-const accountChannelValues: AccountChannel[] = ["directory", "customers", "roles", "activity"]
+type AccountChannel = "directory" | "roles" | "activity"
+const accountChannelValues: AccountChannel[] = ["directory", "roles", "activity"]
 
 function accountChannelFromUrl(): AccountChannel {
   if (typeof window === "undefined") return "directory"
@@ -71,26 +70,23 @@ const dateTime = (value: string) =>
 
 export function AdminAccountManager({
   initialData,
-  initialCustomers,
   adminUserId,
   onUpdateCustomer,
 }: {
   initialData: AdminAccountData
-  initialCustomers: Customer[]
   adminUserId: string
   onUpdateCustomer: (id: string, name: string, company: string) => Promise<string | null>
 }) {
   const [data, setData] = useState(initialData)
-  const [customers, setCustomers] = useState(initialCustomers)
   const [filter, setFilter] = useState("")
   const [pendingId, setPendingId] = useState("")
   const [refreshing, setRefreshing] = useState(false)
-  const [notice, setNotice] = useState("")
+  const setNotice = useStatusNotice()
   const [deleteId, setDeleteId] = useState("")
   const [deleteConfirmation, setDeleteConfirmation] = useState("")
   const [channel, setChannel] = useState<AccountChannel>(accountChannelFromUrl)
   const [accessAccountId, setAccessAccountId] = useState("")
-  const [selectedCustomerId, setSelectedCustomerId] = useState("")
+  const [editingCustomerId, setEditingCustomerId] = useState("")
   const [customerName, setCustomerName] = useState("")
   const [customerCompany, setCustomerCompany] = useState("")
   const [customerPending, setCustomerPending] = useState(false)
@@ -111,8 +107,8 @@ export function AdminAccountManager({
     (account) => account.id === accessAccountId
   )
 
-  const selectedCustomer = customers.find(
-    (customer) => customer.id === selectedCustomerId
+  const editingCustomer = data.accounts.find(
+    (account) => account.id === editingCustomerId
   )
 
   async function refreshAccounts() {
@@ -134,13 +130,6 @@ export function AdminAccountManager({
     }
 
     setData(result)
-    setCustomers(result.accounts.map((account) => ({
-      id: account.id,
-      display_name: account.displayName,
-      company_name: account.companyName,
-      email: account.email,
-      created_at: account.createdAt,
-    })))
   }
 
   async function refreshNow() {
@@ -289,25 +278,52 @@ export function AdminAccountManager({
     }
   }
 
-  function selectCustomer(customer: Customer) {
-    setSelectedCustomerId(customer.id)
-    setCustomerName(customer.display_name)
-    setCustomerCompany(customer.company_name)
+  function startEditingCustomer(account: AdminAccount) {
+    setEditingCustomerId(account.id)
+    setCustomerName(account.displayName)
+    setCustomerCompany(account.companyName)
   }
 
   async function saveCustomer(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!selectedCustomerId) return
+    if (!editingCustomerId) return
     setCustomerPending(true)
     setNotice("")
-    const error = await onUpdateCustomer(selectedCustomerId, customerName, customerCompany)
-    if (error) {
-      setNotice(error)
-    } else {
-      setCustomers((current) => current.map((customer) => customer.id === selectedCustomerId ? { ...customer, display_name: customerName.trim(), company_name: customerCompany.trim() } : customer))
+    try {
+      const error = await onUpdateCustomer(
+        editingCustomerId,
+        customerName,
+        customerCompany,
+      )
+
+      if (error) {
+        setNotice(error)
+        return
+      }
+
+      setData((current) => ({
+        ...current,
+        accounts: current.accounts.map((account) =>
+          account.id === editingCustomerId
+            ? {
+                ...account,
+                displayName: customerName.trim(),
+                companyName: customerCompany.trim(),
+              }
+            : account,
+        ),
+      }))
+      setEditingCustomerId("")
       setNotice("Customer details saved.")
+    } catch (error) {
+      setNotice(
+        error instanceof Error
+          ? error.message
+          : "Unable to update this customer profile.",
+      )
+    } finally {
+      setCustomerPending(false)
     }
-    setCustomerPending(false)
   }
 
   return (
@@ -316,7 +332,6 @@ export function AdminAccountManager({
         <nav aria-label="Account management" className="flex flex-wrap gap-1">
           {([
             ["directory", "Account directory"],
-            ["customers", "Customer accounts"],
             ["roles", "Roles & access"],
             ["activity", "Account activity"],
           ] as const).map(([id, label]) => (
@@ -380,16 +395,6 @@ export function AdminAccountManager({
         </CardHeader>
 
         <CardContent className="flex flex-col gap-4">
-          {notice && (
-            <p
-              role="status"
-              aria-live="polite"
-              className="rounded-md border bg-muted/50 px-3 py-2 text-sm"
-            >
-              {notice}
-            </p>
-          )}
-
           {visibleAccounts.map((account) => {
             const isSelf = account.id === adminUserId
             const expectedEmail = account.email ?? account.id
@@ -429,6 +434,14 @@ export function AdminAccountManager({
                           : "Email pending"}
                       </Badge>
 
+                      {account.deletionDaysRemaining !== null && (
+                        <Badge variant="destructive">
+                          {account.deletionDaysRemaining === 0
+                            ? "Deletion eligible"
+                            : `${account.deletionDaysRemaining} ${account.deletionDaysRemaining === 1 ? "day" : "days"} until deletion`}
+                        </Badge>
+                      )}
+
                     </div>
 
                     {(account.displayName || account.companyName) && (
@@ -438,6 +451,16 @@ export function AdminAccountManager({
                           .join(" · ")}
                       </p>
                     )}
+
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                      <span className="font-medium text-muted-foreground">
+                        Access:
+                      </span>
+                      {account.isAdmin && <Badge variant="default">Full administrator</Badge>}
+                      {account.roles.slice(0, 2).map((role) => <Badge key={role.id} variant="outline">{role.name}</Badge>)}
+                      {account.roles.length > 2 && <span className="text-xs text-muted-foreground">+{account.roles.length - 2} more</span>}
+                      {!account.isAdmin && account.roles.length === 0 && <span className="text-xs text-muted-foreground">No custom roles</span>}
+                    </div>
 
                     <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                       <span>Created {dateTime(account.createdAt)}</span>
@@ -451,13 +474,16 @@ export function AdminAccountManager({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-3 xl:justify-end">
-                    <div className="flex flex-wrap items-center gap-2 text-sm">
-                      <span className="font-medium text-muted-foreground">Access</span>
-                      {account.isAdmin && <Badge variant="default">Full administrator</Badge>}
-                      {account.roles.slice(0, 2).map((role) => <Badge key={role.id} variant="outline">{role.name}</Badge>)}
-                      {account.roles.length > 2 && <span className="text-xs text-muted-foreground">+{account.roles.length - 2} more</span>}
-                      {!account.isAdmin && account.roles.length === 0 && <span className="text-xs text-muted-foreground">No custom roles</span>}
-                    </div>
+                    {account.hasProfile && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={customerPending}
+                        onClick={() => startEditingCustomer(account)}
+                      >
+                        Edit
+                      </Button>
+                    )}
                     <Button size="sm" variant="outline" disabled={isSelf || account.isDisabled || isPending} onClick={() => setAccessAccountId(account.id)}>Manage access</Button>
 
                     {isSelf && (
@@ -628,20 +654,6 @@ export function AdminAccountManager({
         </CardContent>
       </Card>}
 
-      {channel === "customers" && <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-        <Card>
-          <CardHeader><CardTitle>Customer accounts</CardTitle><CardDescription>Registered customer accounts and contact details.</CardDescription></CardHeader>
-          <CardContent className="flex flex-col gap-2">
-            {customers.map((customer) => <button key={customer.id} type="button" onClick={() => selectCustomer(customer)} className={`flex w-full flex-col items-start gap-1 rounded-lg border p-4 text-left transition sm:flex-row sm:items-center sm:justify-between ${selectedCustomerId === customer.id ? "border-primary bg-muted" : "hover:bg-muted/50"}`}><span><span className="block font-medium">{customer.display_name || "Unnamed customer"}</span><span className="text-sm text-muted-foreground">{customer.email}</span></span><span className="text-sm text-muted-foreground">{customer.company_name || "Individual client"}</span></button>)}
-            {customers.length === 0 && <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">No customer accounts yet.</p>}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle>Edit customer</CardTitle><CardDescription>Update profile details. Login credentials stay with the account holder.</CardDescription></CardHeader>
-          <CardContent>{selectedCustomer ? <form onSubmit={saveCustomer} className="flex flex-col gap-4"><div className="flex flex-col gap-2"><Label htmlFor="customer-edit-name">Name</Label><Input id="customer-edit-name" maxLength={100} required value={customerName} onChange={(event) => setCustomerName(event.target.value)} /></div><div className="flex flex-col gap-2"><Label htmlFor="customer-edit-company">Company</Label><Input id="customer-edit-company" maxLength={160} value={customerCompany} onChange={(event) => setCustomerCompany(event.target.value)} /></div><Button type="submit" disabled={customerPending}>Save customer</Button></form> : <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">Select a customer to edit profile details.</p>}</CardContent>
-        </Card>
-      </div>}
-
       {channel === "activity" && <Card>
         <CardHeader>
           <CardTitle>Recent account activity</CardTitle>
@@ -731,6 +743,49 @@ export function AdminAccountManager({
           )}
         </CardContent>
       </Card>}
+      <Dialog
+        open={Boolean(editingCustomer)}
+        onOpenChange={(open) => {
+          if (!open) setEditingCustomerId("")
+        }}
+      >
+        <DialogContent>
+          {editingCustomer && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Edit customer</DialogTitle>
+                <DialogDescription>
+                  Update profile details. Login credentials stay with the account holder.
+                </DialogDescription>
+              </DialogHeader>
+              <form onSubmit={saveCustomer} className="flex flex-col gap-4">
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="customer-edit-name">Name</Label>
+                  <Input
+                    id="customer-edit-name"
+                    maxLength={100}
+                    required
+                    value={customerName}
+                    onChange={(event) => setCustomerName(event.target.value)}
+                  />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="customer-edit-company">Company</Label>
+                  <Input
+                    id="customer-edit-company"
+                    maxLength={160}
+                    value={customerCompany}
+                    onChange={(event) => setCustomerCompany(event.target.value)}
+                  />
+                </div>
+                <Button type="submit" disabled={customerPending}>
+                  {customerPending ? "Saving…" : "Save customer"}
+                </Button>
+              </form>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
       <Dialog open={Boolean(accessAccount)} onOpenChange={(open) => { if (!open) setAccessAccountId("") }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           {accessAccount && <>
@@ -773,7 +828,7 @@ function RoleManager({
   const [name, setName] = useState("")
   const [description, setDescription] = useState("")
   const [permissions, setPermissions] = useState<string[]>([])
-  const [notice, setNotice] = useState("")
+  const setNotice = useStatusNotice()
   const [pending, setPending] = useState(false)
   const [editorOpen, setEditorOpen] = useState(false)
 
@@ -917,12 +972,6 @@ function RoleManager({
         </CardHeader>
 
         <CardContent className="flex flex-col gap-3">
-          {notice && (
-            <p role="status" className="rounded-md border bg-muted/50 px-3 py-2 text-sm">
-              {notice}
-            </p>
-          )}
-
           {roles.map((role) => (
             <div
               key={role.id}

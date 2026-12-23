@@ -6,8 +6,10 @@ export type AdminAccount = {
   createdAt: string
   lastSignInAt: string | null
   emailConfirmedAt: string | null
+  hasProfile: boolean
   isAdmin: boolean
   isDisabled: boolean
+  deletionDaysRemaining: number | null
   roles: { id: string; name: string }[]
 }
 

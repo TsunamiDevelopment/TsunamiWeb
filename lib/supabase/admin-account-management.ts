@@ -5,6 +5,9 @@ import type { AdminAccount, AdminAccountData, AdminAccountEvent } from "@/compon
 import type { AdminRole } from "@/components/portal/admin-role-types"
 import { createClient as createSessionClient } from "@/lib/supabase/server"
 
+const inactivityPeriodMs = 30 * 24 * 60 * 60 * 1000
+const millisecondsPerDay = 24 * 60 * 60 * 1000
+
 export type AdminAuthorization =
   | { ok: true; user: User; session: Awaited<ReturnType<typeof createSessionClient>> }
   | { ok: false; status: 401 | 403 | 503 }
@@ -46,6 +49,62 @@ export function createAdminServiceClient() {
   })
 }
 
+export function isAccountInactiveForCleanup(
+  lastSignInAt: string | null,
+  createdAt: string,
+  now = Date.now(),
+) {
+  return getAccountDeletionDaysRemaining(lastSignInAt, createdAt, now) === 0
+}
+
+export function getAccountDeletionDaysRemaining(
+  lastSignInAt: string | null,
+  createdAt: string,
+  now = Date.now(),
+) {
+  const lastActivityTime = Date.parse(lastSignInAt ?? createdAt)
+
+  if (!Number.isFinite(lastActivityTime)) return null
+
+  return Math.max(
+    0,
+    Math.ceil((lastActivityTime + inactivityPeriodMs - now) / millisecondsPerDay),
+  )
+}
+
+export async function loadCustomRoleAssignments(
+  supabase: ReturnType<typeof createAdminServiceClient>,
+  userIds: string[],
+) {
+  const assignments: { user_id: string; role_id: string }[] = []
+  const userBatchSize = 500
+  const pageSize = 1000
+
+  for (let batchStart = 0; batchStart < userIds.length; batchStart += userBatchSize) {
+    const userIdBatch = userIds.slice(batchStart, batchStart + userBatchSize)
+
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await supabase
+        .from("user_roles")
+        .select("user_id,role_id")
+        .in("user_id", userIdBatch)
+        .order("user_id")
+        .order("role_id")
+        .range(offset, offset + pageSize - 1)
+
+      if (error) {
+        throw new Error("Unable to verify custom role assignments")
+      }
+
+      assignments.push(...(data ?? []))
+
+      if ((data ?? []).length < pageSize) break
+    }
+  }
+
+  return assignments
+}
+
 export async function loadAdminAccountData(): Promise<AdminAccountData> {
   const supabase = createAdminServiceClient()
 
@@ -81,7 +140,7 @@ export async function loadAdminAccountData(): Promise<AdminAccountData> {
     adminUsersResult,
     eventsResult,
     customRolesResult,
-    userRolesResult,
+    userRoleAssignments,
   ] = await Promise.all([
     userIds.length
       ? supabase
@@ -105,20 +164,14 @@ export async function loadAdminAccountData(): Promise<AdminAccountData> {
       .select("id,name,description,role_permissions(permission)")
       .order("name"),
 
-    userIds.length
-      ? supabase
-          .from("user_roles")
-          .select("user_id,role_id,roles(id,name)")
-          .in("user_id", userIds)
-      : Promise.resolve({ data: [], error: null }),
+    loadCustomRoleAssignments(supabase, userIds),
   ])
 
   if (
     profilesResult.error ||
     adminUsersResult.error ||
     eventsResult.error ||
-    customRolesResult.error ||
-    userRolesResult.error
+    customRolesResult.error
   ) {
     throw new Error("Unable to load administrator account data")
   }
@@ -130,6 +183,47 @@ export async function loadAdminAccountData(): Promise<AdminAccountData> {
   const adminIds = new Set(
     (adminUsersResult.data ?? []).map((admin) => admin.user_id)
   )
+  const customRoleUserIds = new Set(
+    userRoleAssignments.map((assignment) => assignment.user_id)
+  )
+
+  const now = Date.now()
+  const accountIdsWithoutAdmin = users
+    .filter((user) => !adminIds.has(user.id))
+    .map((user) => user.id)
+  const projectOwnerIds = new Set<string>()
+  const projectQueryBatchSize = 500
+  const projectPageSize = 1000
+
+  for (
+    let batchStart = 0;
+    batchStart < accountIdsWithoutAdmin.length;
+    batchStart += projectQueryBatchSize
+  ) {
+    const userIdBatch = accountIdsWithoutAdmin.slice(
+      batchStart,
+      batchStart + projectQueryBatchSize,
+    )
+
+    for (let offset = 0; ; offset += projectPageSize) {
+      const { data: projects, error: projectsError } = await supabase
+        .from("projects")
+        .select("id,user_id")
+        .in("user_id", userIdBatch)
+        .order("id")
+        .range(offset, offset + projectPageSize - 1)
+
+      if (projectsError) {
+        throw new Error("Unable to verify project ownership for account cleanup")
+      }
+
+      for (const project of projects ?? []) {
+        projectOwnerIds.add(project.user_id)
+      }
+
+      if ((projects ?? []).length < projectPageSize) break
+    }
+  }
 
   const customRoles = (customRolesResult.data ?? []).map((role) => ({
     id: role.id as string,
@@ -150,23 +244,16 @@ export async function loadAdminAccountData(): Promise<AdminAccountData> {
     { id: string; name: string }[]
   >()
 
-  for (const assignment of (userRolesResult.data ?? []) as {
-    user_id: string
-    role_id: string
-    roles: { id: string; name: string } | null
-  }[]) {
-    if (!assignment.roles) continue
+  for (const assignment of userRoleAssignments) {
+    const role = customRolesById.get(assignment.role_id)
+    if (!role) continue
 
     const current = userRolesByUser.get(assignment.user_id) ?? []
 
-    current.push(assignment.roles)
+    current.push({ id: role.id, name: role.name })
     userRolesByUser.set(assignment.user_id, current)
 
-    const role = customRolesById.get(assignment.role_id)
-
-    if (role) {
-      role.memberCount += 1
-    }
+    role.memberCount += 1
   }
 
   const accounts: AdminAccount[] = users
@@ -185,8 +272,19 @@ export async function loadAdminAccountData(): Promise<AdminAccountData> {
         createdAt: user.created_at,
         lastSignInAt: user.last_sign_in_at ?? null,
         emailConfirmedAt: user.email_confirmed_at ?? null,
+        hasProfile: Boolean(profile),
         isAdmin: adminIds.has(user.id),
         isDisabled: !profile || Boolean(profile.disabled_at) || authBanActive,
+        deletionDaysRemaining:
+          !adminIds.has(user.id) &&
+          !customRoleUserIds.has(user.id) &&
+          !projectOwnerIds.has(user.id)
+            ? getAccountDeletionDaysRemaining(
+                user.last_sign_in_at ?? null,
+                user.created_at,
+                now,
+              )
+            : null,
         roles: userRolesByUser.get(user.id) ?? [],
       }
     })
@@ -201,7 +299,7 @@ export async function loadAdminAccountData(): Promise<AdminAccountData> {
 
 export async function startAdminAccountEvent(
   supabase: ReturnType<typeof createAdminServiceClient>,
-  actorUserId: string,
+  actorUserId: string | null,
   targetUserId: string,
   eventType: AdminAccountEvent["event_type"],
   details: Record<string, string | null> = {}

@@ -6,7 +6,7 @@ export const rolePermissions = [
   { id: "projects.delete", label: "Delete projects", group: "Projects" },
   { id: "invoices.view", label: "View invoices", group: "Billing" },
   { id: "invoices.create", label: "Create invoices", group: "Billing" },
-  { id: "invoices.edit", label: "Edit invoice status", group: "Billing" },
+  { id: "invoices.edit", label: "Edit invoice details, status, and project assignment", group: "Billing" },
   { id: "invoices.delete", label: "Delete invoices", group: "Billing" },
   { id: "customers.view", label: "View customer profiles", group: "Customers" },
   { id: "customers.edit", label: "Edit customer profiles", group: "Customers" },
