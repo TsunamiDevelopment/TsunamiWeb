@@ -11,8 +11,23 @@ import "./globals.css"
 const inter = Inter({ subsets: ["latin"] })
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://tsunamidev.org"),
   title: { default: "Tsunami Development", template: "%s | Tsunami Development" },
-  description: "Premium web design, managed hosting, and a secure client portal for project updates and invoices.",
+  description: "Tsunami Development designs, builds, hosts, and supports websites for small businesses, entrepreneurs, creators, and growing ideas.",
+  openGraph: {
+    title: "Tsunami Development | Websites without the extra responsibility",
+    description: "Web design, development, hosting, and practical support for people building something worth sharing.",
+    url: "https://tsunamidev.org",
+    siteName: "Tsunami Development",
+    type: "website",
+    images: [{ url: "/assets/img/Tsunami-Trans.png", alt: "Tsunami Development" }],
+  },
+  twitter: {
+    card: "summary",
+    title: "Tsunami Development",
+    description: "Web design, development, hosting, and practical support.",
+    images: ["/assets/img/Tsunami-Trans.png"],
+  },
   icons: [
     {
       rel: "icon",

@@ -1,215 +1,24 @@
-import { Award, Code, Globe, Palette, Server, Users } from "lucide-react"
+import { ArrowRight, Code2, LifeBuoy, Palette, Server } from "lucide-react"
+import Link from "next/link"
 
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
+
+const principles = [
+  [Palette, "Make the important things clear", "A website should help the right people understand what you do and what to do next."],
+  [Code2, "Take care with the details", "Good work includes the parts visitors may never notice: responsive behavior, useful structure, and thoughtful testing."],
+  [LifeBuoy, "Stay useful after launch", "A launch is a milestone, not the end of the relationship. Hosting, maintenance, and support can keep the site working for you."],
+]
 
 export default function AboutPage() {
   return (
-    <div className="flex flex-col min-h-screen">
-      {/* Hero Section */}
-      <section className="bg-gradient-to-br from-slate-900 to-blue-900 text-white py-16 lg:py-24">
-        <div className="container mx-auto px-4">
-          <div className="max-w-4xl mx-auto text-center">
-            <h1 className="text-4xl md:text-5xl font-bold mb-6">About Tsunami Development</h1>
-            <p className="text-xl text-slate-200 leading-relaxed">
-              We create beautiful websites, provide reliable hosting, 
-              and build businesses across different industries. 
-              We're always exploring new ideas and bringing them to life.
-            </p>
-          </div>
-        </div>
-      </section>
+    <div className="min-h-screen bg-white">
+      <section className="bg-slate-950 py-20 text-white sm:py-24"><div className="container mx-auto px-4"><div className="max-w-3xl"><p className="text-sm font-semibold uppercase tracking-[0.18em] text-sky-300">About Tsunami Development</p><h1 className="mt-4 text-4xl font-semibold tracking-tight sm:text-5xl">A personal, practical partner for getting your website right.</h1><p className="mt-6 max-w-2xl text-lg leading-8 text-slate-300">Tsunami Development helps small businesses, entrepreneurs, creators, and individuals bring ideas online without taking on every website responsibility themselves.</p></div></div></section>
 
-      {/* Company Overview */}
-      <section className="py-16">
-        <div className="container mx-auto px-4">
-          <div className="max-w-4xl mx-auto">
-            <h2 className="text-3xl font-bold mb-8 text-center">Our Story</h2>
-            <div className="prose prose-lg max-w-none text-slate-700">
-              <p className="text-xl leading-relaxed mb-6">
-                Tsunami Development started with a simple idea: helping businesses 
-                build a better presence online. What began as a passion for web design 
-                and hosting has grown into something much bigger.
-              </p>
-              <p className="text-lg leading-relaxed mb-6">
-                We enjoy bringing ideas to life through thoughtfully designed websites, 
-                reliable hosting, and ongoing support. From the first design to the 
-                final launch, we take care of the details so our clients can focus on 
-                what they do best.
-              </p>
-              <p className="text-lg leading-relaxed mb-6">
-                But our interests don't stop at web development. Over time, we've expanded 
-                into different industries, exploring new ideas, building businesses, 
-                and taking on new challenges along the way.
-              </p>
-              <p className="text-lg leading-relaxed">
-                No matter how much we grow, our approach stays the same: do good work, 
-                build lasting relationships, and create things we're proud of.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
+      <section className="container mx-auto px-4 py-16 sm:py-20"><div className="grid gap-12 lg:grid-cols-[0.8fr_1.2fr]"><div><p className="text-sm font-semibold uppercase tracking-[0.18em] text-blue-600">The approach</p><h2 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">You can build it yourself. We help you choose not to carry it all alone.</h2></div><div className="space-y-5 text-lg leading-8 text-slate-600"><p>There is more to a useful website than putting pages online. Someone needs to make decisions about structure, content, design, behavior, testing, hosting, and what happens when something needs attention.</p><p>Our role is to make that process easier to understand and easier to manage. We listen to what you are trying to accomplish, build around that, and stay available for the work that follows.</p><p>You get a professional point of contact and a complete experience, while keeping your time focused on your business, your customers, or your next idea.</p></div></div></section>
 
-      {/* Core Services */}
-      <section className="py-16 bg-slate-50">
-        <div className="container mx-auto px-4">
-          <h2 className="text-3xl font-bold mb-12 text-center">What We Do Best</h2>
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
-            <Card className="text-center rounded-3xl shadow-lg hover:shadow-2xl transform hover:scale-105 transition-all duration-300 border-0 bg-gradient-to-br from-white to-slate-50">
-              <CardHeader>
-                <Palette className="h-12 w-12 mx-auto text-blue-600 mb-4" />
-                <CardTitle>Custom Web Design</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-slate-600">
-                  Bespoke website designs that capture your brand essence and engage your target audience across all
-                  devices and platforms.
-                </p>
-              </CardContent>
-            </Card>
+      <section className="bg-slate-50 py-16 sm:py-20"><div className="container mx-auto px-4"><div className="grid gap-6 md:grid-cols-3">{principles.map(([Icon, title, text]) => { const PrincipleIcon = Icon as typeof Palette; return <article key={title as string} className="rounded-2xl border border-slate-200 bg-white p-7"><PrincipleIcon className="size-7 text-blue-600" aria-hidden="true" /><h3 className="mt-6 text-xl font-semibold text-slate-950">{title as string}</h3><p className="mt-3 leading-7 text-slate-600">{text as string}</p></article> })}</div></div></section>
 
-            <Card className="text-center rounded-3xl shadow-lg hover:shadow-2xl transform hover:scale-105 transition-all duration-300 border-0 bg-gradient-to-br from-white to-slate-50">
-              <CardHeader>
-                <Code className="h-12 w-12 mx-auto text-green-600 mb-4" />
-                <CardTitle>Web Development</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-slate-600">
-                  Modern, fast, and secure web development using the latest technologies and best practices for optimal
-                  performance.
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="text-center rounded-3xl shadow-lg hover:shadow-2xl transform hover:scale-105 transition-all duration-300 border-0 bg-gradient-to-br from-white to-slate-50">
-              <CardHeader>
-                <Server className="h-12 w-12 mx-auto text-purple-600 mb-4" />
-                <CardTitle>Premium Hosting</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-slate-600">
-                  Reliable, high-performance web hosting with 99.9% uptime guarantee, daily backups, and 24/7 technical
-                  support.
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="text-center rounded-3xl shadow-lg hover:shadow-2xl transform hover:scale-105 transition-all duration-300 border-0 bg-gradient-to-br from-white to-slate-50">
-              <CardHeader>
-                <Globe className="h-12 w-12 mx-auto text-cyan-600 mb-4" />
-                <CardTitle>Website Maintenance</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-slate-600">
-                  Ongoing website maintenance, security updates, content management, and performance optimization
-                  services.
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="text-center rounded-3xl shadow-lg hover:shadow-2xl transform hover:scale-105 transition-all duration-300 border-0 bg-gradient-to-br from-white to-slate-50">
-              <CardHeader>
-                <Users className="h-12 w-12 mx-auto text-orange-600 mb-4" />
-                <CardTitle>Digital Strategy</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-slate-600">
-                  Comprehensive digital strategy consulting to help businesses maximize their online presence and
-                  growth.
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="text-center rounded-3xl shadow-lg hover:shadow-2xl transform hover:scale-105 transition-all duration-300 border-0 bg-gradient-to-br from-white to-slate-50">
-              <CardHeader>
-                <Award className="h-12 w-12 mx-auto text-red-600 mb-4" />
-                <CardTitle>SEO & Marketing</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-slate-600">
-                  Search engine optimization and digital marketing services to increase visibility and drive qualified
-                  traffic.
-                </p>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      </section>
-
-      {/* Company Stats */}
-      <section className="py-16">
-        <div className="container mx-auto px-4">
-          <h2 className="text-3xl font-bold mb-12 text-center">Our Track Record</h2>
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
-            <Card className="text-center rounded-3xl shadow-lg hover:shadow-2xl transform hover:scale-105 transition-all duration-300 border-0 bg-gradient-to-br from-white to-slate-50">
-              <CardContent className="p-8">
-                <div className="text-4xl font-bold text-blue-600 mb-2">50+</div>
-                <div className="text-slate-600 font-medium">Websites Created</div>
-              </CardContent>
-            </Card>
-
-            <Card className="text-center rounded-3xl shadow-lg hover:shadow-2xl transform hover:scale-105 transition-all duration-300 border-0 bg-gradient-to-br from-white to-slate-50">
-              <CardContent className="p-8">
-                <div className="text-4xl font-bold text-green-600 mb-2">99.9%</div>
-                <div className="text-slate-600 font-medium">Uptime Guarantee</div>
-              </CardContent>
-            </Card>
-
-            <Card className="text-center rounded-3xl shadow-lg hover:shadow-2xl transform hover:scale-105 transition-all duration-300 border-0 bg-gradient-to-br from-white to-slate-50">
-              <CardContent className="p-8">
-                <div className="text-4xl font-bold text-purple-600 mb-2">24/7</div>
-                <div className="text-slate-600 font-medium">Technical Support</div>
-              </CardContent>
-            </Card>
-
-            <Card className="text-center rounded-3xl shadow-lg hover:shadow-2xl transform hover:scale-105 transition-all duration-300 border-0 bg-gradient-to-br from-white to-slate-50">
-              <CardContent className="p-8">
-                <div className="text-4xl font-bold text-cyan-600 mb-2">5+</div>
-                <div className="text-slate-600 font-medium">Years Experience</div>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      </section>
-
-      {/* Leadership Team */}
-      <section className="py-16 bg-slate-50">
-        <div className="container mx-auto px-4">
-          <h2 className="text-3xl font-bold mb-12 text-center">Leadership Team</h2>
-          <div className="max-w-4xl mx-auto">
-            <Card className="mb-8 rounded-3xl shadow-lg hover:shadow-2xl transform hover:scale-105 transition-all duration-300 border-0 bg-gradient-to-br from-white to-slate-50">
-              <CardContent className="p-8">
-                <div className="text-center">
-                  <div
-                    role="img"
-                    aria-label="Nathaniel Wanner"
-                    className="mx-auto mb-6 flex h-32 w-32 items-center justify-center rounded-full bg-gradient-to-br from-sky-200 via-blue-300 to-cyan-200 text-4xl font-bold text-slate-800 shadow-lg"
-                  >
-                    NW
-                  </div>
-                  <h3 className="text-2xl font-bold mb-2">Nathaniel Wanner</h3>
-                  <p className="text-slate-600 mb-4">Founder & CEO</p>
-                  <p className="text-lg text-slate-700 leading-relaxed">
-                    I'm passionate about technology, creativity, and bringing ideas 
-                    to life. Through Tsunami Development, I focus on building websites, 
-                    exploring new opportunities, and creating things I'm proud of. 
-                    What started as an interest in web design has grown into something 
-                    much bigger, and I'm excited to see where the journey leads.
-                  </p>
-                  <a
-                    href="https://nathanielw.com"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-4 inline-block font-medium text-blue-600 underline underline-offset-4 hover:text-blue-800"
-                  >
-                    Visit nathanielw.com
-                  </a>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      </section>
+      <section className="container mx-auto px-4 py-16 sm:py-20"><div className="mx-auto max-w-4xl rounded-2xl border border-blue-100 bg-blue-50 p-7 sm:p-10"><div className="flex flex-col gap-8 sm:flex-row sm:items-start"><Server className="size-8 shrink-0 text-blue-700" aria-hidden="true" /><div><h2 className="text-2xl font-semibold text-slate-950">A website is an ongoing business tool.</h2><p className="mt-3 max-w-2xl leading-7 text-slate-600">That is why our work can include the website itself, the hosting it runs on, and the support needed to keep it useful as your business changes.</p><Button asChild className="mt-6 bg-blue-700 text-white hover:bg-blue-800"><Link href="/contact">Talk through your project <ArrowRight className="ml-2 size-4" aria-hidden="true" /></Link></Button></div></div></div></section>
     </div>
   )
 }

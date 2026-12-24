@@ -1,4 +1,14 @@
 import nodemailer from 'nodemailer';
+import { createClient } from '@supabase/supabase-js';
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -19,6 +29,41 @@ export default async function handler(req, res) {
     return res.status(400).json({ message: 'Missing required fields' });
   }
 
+  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailPattern.test(email) || String(message).trim().length < 10) {
+    return res.status(400).json({ message: 'Please provide a valid email and a little more detail.' });
+  }
+
+  const safeFirstName = escapeHtml(firstName);
+  const safeLastName = escapeHtml(lastName);
+  const safeEmail = escapeHtml(email);
+  const safeCompany = escapeHtml(company || 'N/A');
+  const safeProjectType = escapeHtml(projectType || 'N/A');
+  const safeBudget = escapeHtml(budget || 'N/A');
+  const safeMessage = escapeHtml(message).replace(/\n/g, '<br>');
+
+  const supabase = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL,
+    process.env.SUPABASE_SERVICE_ROLE_KEY,
+    { auth: { autoRefreshToken: false, persistSession: false } },
+  );
+  const { data: inquiry, error: inquiryError } = await supabase
+    .from('inquiries')
+    .insert({
+      full_name: `${String(firstName).trim()} ${String(lastName).trim()}`.trim().slice(0, 160),
+      email: String(email).trim().toLowerCase().slice(0, 254),
+      business_name: String(company || '').trim().slice(0, 160),
+      service: String(projectType || '').trim().slice(0, 160),
+      description: String(message).trim().slice(0, 4000),
+      budget: String(budget || '').trim().slice(0, 80),
+    })
+    .select('id')
+    .single();
+  if (inquiryError || !inquiry) {
+    console.error('Inquiry storage error:', inquiryError);
+    return res.status(503).json({ message: 'Failed to save your inquiry' });
+  }
+
   const transporter = nodemailer.createTransport({
     host: 'smtp.zoho.com',
     port: 465,
@@ -32,34 +77,34 @@ export default async function handler(req, res) {
   try {
     // Email to owner
     await transporter.sendMail({
-      from: 'Design - TsunamiDev <design@tsunamidev.org>',
+      from: process.env.PROJECT_NOTIFICATION_FROM || process.env.ZOHOMAIL_USER,
       replyTo: `"${firstName} ${lastName}" <${email}>`,
       to: process.env.ZOHOMAIL_USER,
-      subject: `New Contact Form Submission from ${firstName} ${lastName}`,
+      subject: `New Project Inquiry from ${firstName} ${lastName}`,
       html: `
         <h2>New Project Inquiry</h2>
-        <p><strong>Name:</strong> ${firstName} ${lastName}</p>
-        <p><strong>Email:</strong> ${email}</p>
-        <p><strong>Company:</strong> ${company || 'N/A'}</p>
-        <p><strong>Project Type:</strong> ${projectType || 'N/A'}</p>
-        <p><strong>Budget:</strong> ${budget || 'N/A'}</p>
-        <p><strong>Message:</strong><br>${message}</p>
+        <p><strong>Name:</strong> ${safeFirstName} ${safeLastName}</p>
+        <p><strong>Email:</strong> ${safeEmail}</p>
+        <p><strong>Company:</strong> ${safeCompany}</p>
+        <p><strong>Project Type:</strong> ${safeProjectType}</p>
+        <p><strong>Budget:</strong> ${safeBudget}</p>
+        <p><strong>Message:</strong><br>${safeMessage}</p>
       `,
     });
 
     // Confirmation email to client
     await transporter.sendMail({
-      from: 'Design - TsunamiDev <design@tsunamidev.org>',
+      from: process.env.PROJECT_NOTIFICATION_FROM || process.env.ZOHOMAIL_USER,
       to: email,
       subject: "Thank you for contacting Tsunami Development!",
       html: `
-        <p>Hi ${firstName},</p>
+        <p>Hi ${safeFirstName},</p>
         <p>Thanks for reaching out! We received your message and will get back to you shortly.</p>
         <p>Best,<br/>The Tsunami Development Team</p>
       `,
     });
 
-    res.status(200).json({ success: true, message: 'Message sent successfully' });
+    res.status(200).json({ success: true, inquiryId: inquiry.id, message: 'Message sent successfully' });
   } catch (error) {
     console.error('Email send error:', error);
     res.status(500).json({ message: 'Failed to send message' });

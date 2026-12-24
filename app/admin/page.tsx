@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation"
 import { AdminDashboard } from "@/components/portal/admin-dashboard"
-import { loadAdminAccountData } from "@/lib/supabase/admin-account-management"
+import { createAdminServiceClient, loadAdminAccountData } from "@/lib/supabase/admin-account-management"
 import { createClient } from "@/lib/supabase/server"
 
 export default async function AdminPage() {
@@ -22,7 +22,11 @@ export default async function AdminPage() {
     loadAdminAccountData(),
   ])
 
-  if (customersError || projectsError || invoicesError) throw new Error("Unable to load the admin workspace")
+  const { data: inquiries, error: inquiriesError } = isAdmin
+    ? await createAdminServiceClient().from("inquiries").select("*").order("created_at", { ascending: false })
+    : { data: [], error: null }
+
+  if (customersError || projectsError || invoicesError || inquiriesError) throw new Error("Unable to load the admin workspace")
   const invoiceRows = invoices ?? []
   let invoicePayments: {
     id: string
@@ -59,5 +63,5 @@ export default async function AdminPage() {
 
   const currentAccount = accountData.accounts.find((account) => account.id === user.id)
   const allowedPermissions = isAdmin ? ["*"] : accountData.roles.filter((role) => currentAccount?.roles.some((assigned) => assigned.id === role.id)).flatMap((role) => role.permissions)
-  return <AdminDashboard adminEmail={user.email ?? "Administrator"} adminUserId={user.id} initialCustomers={customers ?? []} initialProjects={projects ?? []} initialInvoices={invoicesWithPayments} initialAccounts={accountData.accounts} initialAccountEvents={accountData.events} initialRoles={accountData.roles} isFullAdmin={Boolean(isAdmin)} allowedPermissions={allowedPermissions} />
+  return <AdminDashboard adminEmail={user.email ?? "Administrator"} adminUserId={user.id} initialCustomers={customers ?? []} initialProjects={projects ?? []} initialInvoices={invoicesWithPayments} initialInquiries={inquiries ?? []} initialAccounts={accountData.accounts} initialAccountEvents={accountData.events} initialRoles={accountData.roles} isFullAdmin={Boolean(isAdmin)} allowedPermissions={allowedPermissions} />
 }

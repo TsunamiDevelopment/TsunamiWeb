@@ -1,51 +1,83 @@
-import Link from "next/link"
-import { Code, Mail, Palette, Phone } from "lucide-react"
+"use client"
+
+import { useState } from "react"
+import { ArrowRight, CheckCircle2, Mail } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+
+const initialForm = { firstName: "", lastName: "", email: "", company: "", projectType: "", message: "" }
 
 export default function ContactPage() {
+  const [form, setForm] = useState(initialForm)
+  const [pending, setPending] = useState(false)
+  const [result, setResult] = useState<"idle" | "success" | "error">("idle")
+
+  function updateField(field: keyof typeof initialForm, value: string) {
+    setForm((current) => ({ ...current, [field]: value }))
+    setResult("idle")
+  }
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setPending(true)
+    setResult("idle")
+    try {
+      const response = await fetch("/api/contact", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) })
+      if (!response.ok) throw new Error("Unable to send inquiry")
+      setForm(initialForm)
+      setResult("success")
+    } catch {
+      setResult("error")
+    } finally {
+      setPending(false)
+    }
+  }
+
   return (
-    <div className="flex min-h-screen flex-col">
-      <section className="bg-gradient-to-br from-slate-900 to-blue-900 py-16 text-white lg:py-24">
-        <div className="container mx-auto px-4 text-center">
-          <h1 className="text-4xl font-bold md:text-5xl">Start Your Web Project</h1>
-          <p className="mx-auto mt-6 max-w-3xl text-xl leading-relaxed text-slate-200">
-            Create your client account to get started and keep your project updates in one place.
-          </p>
+    <div className="min-h-screen bg-slate-50">
+      <section className="bg-slate-950 py-20 text-white sm:py-24">
+        <div className="container mx-auto px-4">
+          <div className="max-w-3xl">
+            <p className="text-sm font-semibold uppercase tracking-[0.18em] text-sky-300">Start a conversation</p>
+            <h1 className="mt-4 text-4xl font-semibold tracking-tight sm:text-5xl">Tell us what you want your website to do.</h1>
+            <p className="mt-6 max-w-2xl text-lg leading-8 text-slate-300">You do not need a finished brief or a technical plan. A few details about your idea, business, or current website are enough to get started.</p>
+          </div>
         </div>
       </section>
 
-      <section className="flex-1 py-16">
-        <div className="container mx-auto grid max-w-5xl gap-8 px-4 lg:grid-cols-[1.1fr_0.9fr]">
-          <Card className="flex flex-col justify-center rounded-3xl border-0 bg-gradient-to-br from-white to-slate-50 shadow-lg">
-            <CardHeader>
-              <CardTitle className="text-3xl">Create your project space</CardTitle>
-              <CardDescription className="mt-2 text-base leading-relaxed">
-                Sign up for a client account to begin a new project. Once your account is confirmed, your project will appear in your portal with a planning status so you can follow its progress.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button asChild className="w-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-500 py-6 text-base shadow-lg transition hover:from-blue-600 hover:to-cyan-600 hover:shadow-xl">
-                <Link href="/signup">Create a client account</Link>
-              </Button>
-              <p className="mt-4 text-center text-sm text-slate-500">
-                Already have an account? <Link href="/login" className="font-semibold text-primary hover:underline">Sign in</Link>
-              </p>
-            </CardContent>
-          </Card>
+      <section className="container mx-auto grid gap-10 px-4 py-12 sm:py-16 lg:grid-cols-[1.1fr_0.9fr]">
+        <form onSubmit={submit} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div><Label htmlFor="firstName">First name</Label><Input id="firstName" className="mt-2" required value={form.firstName} onChange={(event) => updateField("firstName", event.target.value)} /></div>
+            <div><Label htmlFor="lastName">Last name</Label><Input id="lastName" className="mt-2" required value={form.lastName} onChange={(event) => updateField("lastName", event.target.value)} /></div>
+          </div>
+          <div className="mt-5 grid gap-5 sm:grid-cols-2">
+            <div><Label htmlFor="email">Email address</Label><Input id="email" className="mt-2" type="email" required value={form.email} onChange={(event) => updateField("email", event.target.value)} /></div>
+            <div><Label htmlFor="company">Business or project name <span className="font-normal text-slate-400">(optional)</span></Label><Input id="company" className="mt-2" value={form.company} onChange={(event) => updateField("company", event.target.value)} /></div>
+          </div>
+          <div className="mt-5"><Label htmlFor="projectType">What do you need?</Label><select id="projectType" className="mt-2 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={form.projectType} onChange={(event) => updateField("projectType", event.target.value)}><option value="">Choose one</option><option>New website</option><option>Website redesign</option><option>Hosting</option><option>Maintenance or support</option><option>Something else</option></select></div>
+          <div className="mt-5"><Label htmlFor="message">Tell us about it</Label><Textarea id="message" className="mt-2 min-h-36" required value={form.message} onChange={(event) => updateField("message", event.target.value)} placeholder="What are you hoping to build, improve, or solve?" /></div>
+          {result === "success" && <p role="status" className="mt-5 flex items-center gap-2 text-sm font-medium text-emerald-700"><CheckCircle2 className="size-4" aria-hidden="true" />Thanks—we received your inquiry and will be in touch.</p>}
+          {result === "error" && <p role="alert" className="mt-5 text-sm font-medium text-red-700">We could not send the inquiry right now. Please email contact@tsunamidev.org instead.</p>}
+          <Button type="submit" size="lg" disabled={pending} className="mt-6 bg-blue-700 text-white hover:bg-blue-800">{pending ? "Sending…" : "Send inquiry"}<ArrowRight className="ml-2 size-4" aria-hidden="true" /></Button>
+          <p className="mt-3 text-xs leading-5 text-slate-500">There is no commitment in sending an inquiry. We will use your information only to respond to your project question.</p>
+        </form>
 
-          <Card className="rounded-3xl border-0 bg-gradient-to-br from-white to-slate-50 shadow-lg">
-            <CardHeader>
-              <CardTitle className="text-2xl">Get in touch</CardTitle>
-              <CardDescription>Have a question before creating your account?</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="flex items-start gap-4"><Mail className="mt-1 size-6 text-blue-600" /><div><h3 className="font-semibold">Email</h3><p className="mt-1 text-slate-600">contact@tsunamidev.org</p><p className="mt-1 text-sm text-slate-500">General project questions</p></div></div>
-              <div className="flex items-start gap-4"><Phone className="mt-1 size-6 text-blue-600" /><div><h3 className="font-semibold">Phone</h3><p className="mt-1 text-slate-600">Unavailable</p></div></div>
-              <div className="border-t pt-6"><p className="mb-4 text-sm font-semibold text-slate-700">Service-specific inquiries</p><div className="space-y-4"><div className="flex items-center gap-3"><Palette className="size-5 text-blue-600" /><div><p className="font-semibold">Web Design</p><p className="text-sm text-slate-600">design@tsunamidev.org</p></div></div><div className="flex items-center gap-3"><Code className="size-5 text-green-600" /><div><p className="font-semibold">Development</p><p className="text-sm text-slate-600">dev@tsunamidev.org</p></div></div></div></div>
-            </CardContent>
-          </Card>
-        </div>
+        <aside className="lg:pl-6">
+          <div className="rounded-2xl border border-blue-100 bg-blue-50 p-6 sm:p-8">
+            <Mail className="size-7 text-blue-700" aria-hidden="true" />
+            <h2 className="mt-5 text-2xl font-semibold text-slate-950">Prefer email?</h2>
+            <p className="mt-3 leading-7 text-slate-600">You can also reach us directly. Include whatever context is useful, and we will reply with the next practical step.</p>
+            <a href="mailto:contact@tsunamidev.org" className="mt-5 inline-block font-semibold text-blue-700 underline underline-offset-4 hover:text-blue-900">contact@tsunamidev.org</a>
+          </div>
+          <div className="mt-8 border-t border-slate-200 pt-8">
+            <h2 className="text-lg font-semibold text-slate-950">Already working with us?</h2>
+            <p className="mt-2 leading-7 text-slate-600">Use the client portal to see project updates, review invoices, and keep everything related to your project in one place.</p>
+            <a href="/login" className="mt-4 inline-flex items-center font-semibold text-blue-700 hover:text-blue-900">Open the client portal <ArrowRight className="ml-2 size-4" aria-hidden="true" /></a>
+          </div>
+        </aside>
       </section>
     </div>
   )

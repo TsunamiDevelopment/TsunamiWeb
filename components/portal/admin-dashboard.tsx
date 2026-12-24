@@ -99,13 +99,32 @@ type InvoiceEditFields = {
   amountCents: number
   dueDate: string | null
 }
-type View = "overview" | "projects" | "invoices" | "accounts"
+export type AdminInquiry = {
+  id: string
+  user_id: string | null
+  full_name: string
+  email: string
+  business_name: string
+  service: string
+  description: string
+  budget: string
+  status: "new" | "contacted" | "in_discussion" | "accepted" | "declined"
+  internal_notes: string
+  response_message: string
+  invited_at: string | null
+  converted_at: string | null
+  project_id: string | null
+  created_at: string
+  updated_at: string
+}
+type View = "overview" | "projects" | "invoices" | "inquiries" | "accounts"
 const viewValues: View[] = ["overview", "projects", "invoices", "accounts"]
 
 function canView(view: View, isFullAdmin: boolean, allowedPermissions: string[]) {
   if (view === "overview" || isFullAdmin) return true
   if (view === "projects") return allowedPermissions.includes("projects.view")
   if (view === "invoices") return allowedPermissions.includes("invoices.view")
+  if (view === "inquiries") return isFullAdmin
   return false
 }
 
@@ -362,6 +381,7 @@ export function AdminDashboard({
   initialCustomers,
   initialProjects,
   initialInvoices,
+  initialInquiries,
   initialAccounts,
   initialAccountEvents,
   initialRoles,
@@ -373,6 +393,7 @@ export function AdminDashboard({
   initialCustomers: Customer[]
   initialProjects: ManagedProject[]
   initialInvoices: ManagedInvoice[]
+  initialInquiries: AdminInquiry[]
   initialAccounts: AdminAccount[]
   initialAccountEvents: AdminAccountEvent[]
   initialRoles: AdminRole[]
@@ -384,6 +405,7 @@ export function AdminDashboard({
   const [customers, setCustomers] = useState(initialCustomers)
   const [projects, setProjects] = useState(initialProjects)
   const [invoices, setInvoices] = useState(initialInvoices)
+  const [inquiries, setInquiries] = useState(initialInquiries)
   // Keep the first render identical on the server and client. The URL view is
   // applied in an effect below, after hydration has completed.
   const [view, setViewState] = useState<View>("overview")
@@ -424,7 +446,8 @@ export function AdminDashboard({
     setCustomers(initialCustomers)
     setProjects(initialProjects)
     setInvoices(initialInvoices)
-  }, [initialCustomers, initialProjects, initialInvoices])
+    setInquiries(initialInquiries)
+  }, [initialCustomers, initialProjects, initialInvoices, initialInquiries])
 
   useEffect(() => {
     const client = createClient()
@@ -1074,6 +1097,15 @@ export function AdminDashboard({
     ...(isFullAdmin
       ? [
           {
+            id: "inquiries" as View,
+            label: "Inquiries",
+            icon: <MessageCircle aria-hidden="true" className="size-4" />,
+          },
+        ]
+      : []),
+    ...(isFullAdmin
+      ? [
+          {
             id: "accounts" as View,
             label: "Accounts",
             icon: <ShieldCheck aria-hidden="true" className="size-4" />,
@@ -1171,6 +1203,8 @@ export function AdminDashboard({
               <p className="mt-2 text-sm text-muted-foreground">
                 {view === "projects"
                   ? "Monitor delivery, find customer projects, and open their workspaces."
+                  : view === "inquiries"
+                    ? "Review new project inquiries and invite approved customers into the portal."
                   : "Manage projects, billing, and customer accounts."}
               </p>
             </div>
@@ -1255,6 +1289,10 @@ export function AdminDashboard({
               remove={(id) => deleteRecord("invoices", id)}
               pending={pending}
             />
+          )}
+
+          {view === "inquiries" && (
+            <InquiriesView inquiries={inquiries} setInquiries={setInquiries} />
           )}
 
           {view === "accounts" && (
@@ -6211,6 +6249,74 @@ function ProjectUpdateList({
       </div>
     </Card>
   )
+}
+
+function InquiriesView({
+  inquiries,
+  setInquiries,
+}: {
+  inquiries: AdminInquiry[]
+  setInquiries: React.Dispatch<React.SetStateAction<AdminInquiry[]>>
+}) {
+  const [selectedId, setSelectedId] = useState<string | null>(inquiries[0]?.id ?? null)
+  const [status, setStatus] = useState<AdminInquiry["status"]>(inquiries[0]?.status ?? "new")
+  const [notes, setNotes] = useState(inquiries[0]?.internal_notes ?? "")
+  const [response, setResponse] = useState(inquiries[0]?.response_message ?? "")
+  const [sendResponse, setSendResponse] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [notice, setNotice] = useState("")
+  const selected = inquiries.find((inquiry) => inquiry.id === selectedId) ?? null
+
+  function choose(inquiry: AdminInquiry) {
+    setSelectedId(inquiry.id)
+    setStatus(inquiry.status)
+    setNotes(inquiry.internal_notes)
+    setResponse(inquiry.response_message)
+    setSendResponse(false)
+    setNotice("")
+  }
+
+  async function save() {
+    if (!selected) return
+    setPending(true); setNotice("")
+    try {
+      const result = await fetch(`/api/admin/inquiries/${selected.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status, internalNotes: notes, responseMessage: response, sendResponse }) })
+      const data = await result.json().catch(() => null) as { inquiry?: AdminInquiry; error?: string } | null
+      if (!result.ok || !data?.inquiry) throw new Error(data?.error ?? "Unable to save inquiry.")
+      setInquiries((current) => current.map((item) => item.id === selected.id ? data.inquiry! : item))
+      setSendResponse(false)
+      setNotice(sendResponse ? "Inquiry saved and response sent." : "Inquiry saved.")
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Unable to save inquiry.")
+    } finally { setPending(false) }
+  }
+
+  async function invite() {
+    if (!selected) return
+    setPending(true); setNotice("")
+    try {
+      const result = await fetch(`/api/admin/inquiries/${selected.id}/invite`, { method: "POST" })
+      const data = await result.json().catch(() => null) as { error?: string } | null
+      if (!result.ok) throw new Error(data?.error ?? "Unable to send invitation.")
+      setInquiries((current) => current.map((item) => item.id === selected.id ? { ...item, invited_at: new Date().toISOString() } : item))
+      setNotice("Secure client invitation sent.")
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Unable to send invitation.")
+    } finally { setPending(false) }
+  }
+
+  return <div className="grid gap-6 xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+    <Card><CardHeader><CardTitle>Incoming inquiries</CardTitle><CardDescription>{inquiries.length} total · New inquiries appear here without requiring an account.</CardDescription></CardHeader><CardContent className="space-y-2">
+      {inquiries.length === 0 ? <Empty text="No inquiries have been submitted yet." /> : inquiries.map((inquiry) => <button key={inquiry.id} type="button" onClick={() => choose(inquiry)} className={`w-full rounded-lg border p-3 text-left transition ${selected?.id === inquiry.id ? "border-primary bg-primary/5" : "hover:bg-muted/40"}`}><div className="flex items-start justify-between gap-3"><span className="font-semibold">{inquiry.full_name}</span><Badge variant={inquiry.status === "new" ? "default" : "outline"}>{inquiry.status.replaceAll("_", " ")}</Badge></div><p className="mt-1 truncate text-sm text-muted-foreground">{inquiry.business_name || inquiry.email}</p><p className="mt-2 text-xs text-muted-foreground">{new Date(inquiry.created_at).toLocaleDateString()}</p></button>)}</CardContent></Card>
+    {selected ? <Card><CardHeader><div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start"><div><CardTitle>{selected.full_name}</CardTitle><CardDescription className="mt-1">{selected.email}{selected.business_name ? ` · ${selected.business_name}` : ""}</CardDescription></div><Badge variant="outline">{selected.service || "General inquiry"}</Badge></div></CardHeader><CardContent className="space-y-6">
+      <div className="rounded-lg bg-muted/40 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Project description</p><p className="mt-2 whitespace-pre-wrap text-sm leading-6">{selected.description}</p>{selected.budget && <p className="mt-4 text-sm"><span className="font-semibold">Budget:</span> {selected.budget}</p>}</div>
+      <div className="grid gap-4 sm:grid-cols-2"><div className="flex flex-col gap-2"><Label htmlFor="inquiry-status">Status</Label><select id="inquiry-status" className="h-10 rounded-md border bg-background px-3 text-sm" value={status} onChange={(event) => setStatus(event.target.value as AdminInquiry["status"])}><option value="new">New</option><option value="contacted">Contacted</option><option value="in_discussion">In Discussion</option><option value="accepted">Accepted</option><option value="declined">Declined</option></select></div><div className="flex items-end text-sm text-muted-foreground">Submitted {new Date(selected.created_at).toLocaleString()}</div></div>
+      <div className="flex flex-col gap-2"><Label htmlFor="inquiry-notes">Internal notes</Label><Textarea id="inquiry-notes" value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={5000} placeholder="Notes for the Tsunami team only" /></div>
+      <div className="flex flex-col gap-2"><Label htmlFor="inquiry-response">Response to customer</Label><Textarea id="inquiry-response" value={response} onChange={(event) => setResponse(event.target.value)} maxLength={4000} placeholder="Write a response you can send by email" /><label className="flex items-center gap-2 text-sm text-muted-foreground"><input type="checkbox" checked={sendResponse} onChange={(event) => setSendResponse(event.target.checked)} />Send this response by email when saving</label></div>
+      {notice && <p role="status" className="text-sm font-medium text-primary">{notice}</p>}
+      <div className="flex flex-wrap gap-3"><Button type="button" disabled={pending} onClick={() => void save()}>Save inquiry</Button>{status === "accepted" && !selected.invited_at && <Button type="button" variant="outline" disabled={pending} onClick={() => void invite()}>Invite to client portal</Button>}{selected.invited_at && <p className="self-center text-sm text-emerald-700">Invitation sent</p>}</div>
+    </CardContent></Card> : <Card><CardContent className="p-8"><Empty text="Select an inquiry to review it." /></CardContent></Card>}
+  </div>
 }
 
 function Empty({ text }: { text: string }) {
