@@ -10,6 +10,34 @@ function escapeHtml(value) {
     .replace(/'/g, '&#039;');
 }
 
+// Keep validation linear-time and bounded. This intentionally avoids a
+// backtracking-style email regex on request-controlled input.
+function isValidEmail(value) {
+  const normalized = String(value ?? '').trim();
+  if (normalized.length === 0 || normalized.length > 254) return false;
+
+  const atIndex = normalized.indexOf('@');
+  if (atIndex <= 0 || atIndex !== normalized.lastIndexOf('@') || atIndex === normalized.length - 1) {
+    return false;
+  }
+
+  const localPart = normalized.slice(0, atIndex);
+  const domain = normalized.slice(atIndex + 1);
+  if (localPart.length > 64 || domain.length < 3 || domain.length > 253) return false;
+  if (localPart.startsWith('.') || localPart.endsWith('.') || localPart.includes('..')) return false;
+  if (domain.startsWith('.') || domain.endsWith('.') || domain.includes('..') || !domain.includes('.')) return false;
+
+  for (const character of normalized) {
+    const code = character.codePointAt(0);
+    if (!code || code <= 32 || character === '<' || character === '>' || character === '"' || character === "'") {
+      return false;
+    }
+  }
+
+  const domainLabels = domain.split('.');
+  return domainLabels.every((label) => label.length > 0 && !label.startsWith('-') && !label.endsWith('-'));
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ message: 'Method not allowed' });
@@ -29,8 +57,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ message: 'Missing required fields' });
   }
 
-  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  if (!emailPattern.test(email) || String(message).trim().length < 10) {
+  if (!isValidEmail(email) || String(message).trim().length < 10) {
     return res.status(400).json({ message: 'Please provide a valid email and a little more detail.' });
   }
 
