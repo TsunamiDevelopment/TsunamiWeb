@@ -14,6 +14,7 @@ const navigation = [
 	// { name: "Projects", href: "/projects" }, // Uncomment if projects page is available
 	{ name: "Legal", href: "/legal" },
 	{ name: "Contact", href: "/contact" },
+	{ name: "Client Portal", href: "/login" },
 ]
 
 export default function Navbar() {

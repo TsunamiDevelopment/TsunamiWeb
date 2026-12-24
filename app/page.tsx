@@ -46,7 +46,7 @@ export default function HomePage() {
                 variant="outline"
                 className="border-2 border-white text-white hover:bg-white hover:text-slate-900 bg-transparent rounded-full shadow-lg hover:shadow-xl transform hover:scale-105 transition-all duration-300"
               >
-                <Link href="/contact">Get A Quote</Link>
+                <Link href="/signup">Create Your Project Account</Link>
               </Button>
             </div>
           </div>
@@ -233,7 +233,7 @@ export default function HomePage() {
               size="lg"
               className="bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600 rounded-full shadow-lg hover:shadow-xl transform hover:scale-105 transition-all duration-300"
             >
-              <Link href="/contact">Start Your Project</Link>
+              <Link href="/signup">Create Your Project Account</Link>
             </Button>
             {/*<Button
               size="lg"
