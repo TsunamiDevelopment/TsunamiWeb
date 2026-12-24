@@ -7,9 +7,9 @@ const projects = [
   {
     name: "Wanner Lawn Care Services",
     category: "Business website",
-    status: "Active project",
+    status: "Verified Business",
     image: "/assets/img/wls.png",
-    description: "A clear online home for a local lawn care and property maintenance business, giving potential customers an easy way to learn more.",
+    description: "A clean, professional website for a local landscaping and property maintenance business, showcasing its services and completed projects.",
     href: "https://wannerlawncareservices.com",
     icon: Globe2,
   },
