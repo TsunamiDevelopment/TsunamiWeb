@@ -26,13 +26,7 @@ export function getInvoiceSubtotalFromPaymentCents(paymentCents: number) {
 }
 
 export function getStripeClient() {
-  const secretKey = process.env.STRIPE_SECRET_KEY?.trim()
-
-console.log("Stripe key diagnostic:", {
-  exists: Boolean(secretKey),
-  length: secretKey?.length ?? 0,
-  prefix: secretKey?.slice(0, 8) ?? "missing",
-})
+  const secretKey = process.env.STRIPE_SECRET_KEY
   if (!secretKey) {
     throw new StripeConfigurationError("STRIPE_SECRET_KEY is not configured")
   }
