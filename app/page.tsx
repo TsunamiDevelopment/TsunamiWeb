@@ -9,10 +9,16 @@ export default function HomePage() {
     <div className="flex flex-col min-h-screen">
       <div
         role="status"
-        className="border-b border-amber-300 bg-amber-100 px-4 py-4 text-center text-amber-950"
+        className="border-b border-blue-200 bg-blue-50 px-4 py-4 text-center text-blue-950"
       >
-        <p className="font-semibold">We are temporarily not accepting new orders.</p>
-        <p className="text-sm">At this time, we do not have an estimated reopening date. We appreciate your patience and understanding.</p>
+        <p className="font-semibold">Our new web design is here—and the client portal is now live.</p>
+        <p className="text-sm">Sign in to manage your projects, updates, invoices, and payments.</p>
+        <Link
+          href="/login"
+          className="mt-2 inline-flex font-semibold text-blue-700 underline underline-offset-4 hover:text-blue-900"
+        >
+          Open the client portal <ArrowRight className="ml-1 h-4 w-4" aria-hidden="true" />
+        </Link>
       </div>
 
       {/* Hero Section */}
