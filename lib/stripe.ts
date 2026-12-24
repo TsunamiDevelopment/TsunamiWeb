@@ -30,9 +30,9 @@ export function getStripeClient() {
   if (!secretKey) {
     throw new StripeConfigurationError("STRIPE_SECRET_KEY is not configured")
   }
-  if (!secretKey.startsWith("sk_test_")) {
+  if (!secretKey.startsWith("sk_test_") && !secretKey.startsWith("sk_live_")) {
     throw new StripeConfigurationError(
-      "STRIPE_SECRET_KEY must use Stripe test mode",
+      "STRIPE_SECRET_KEY must be a valid Stripe test-mode or live-mode secret key",
     )
   }
   return new Stripe(secretKey)

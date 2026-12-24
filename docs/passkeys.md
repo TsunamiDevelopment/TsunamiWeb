@@ -9,10 +9,14 @@ In **Authentication → Configuration → Passkeys**:
 - Enable Passkey Authentication.
 - Set **Relying Party Display Name** to `Tsunami Development`.
 - Set **Relying Party ID** to `tsunamidev.org`.
-- Add the production origins used by TsunamiWeb, including `https://tsunamidev.org` and `https://www.tsunamidev.org` if that hostname serves the app.
-- Add the exact localhost origin used for development, such as `http://localhost:3000`.
+- Add the production origin `https://tsunamidev.org`.
+- Add `https://www.tsunamidev.org` only if that hostname serves the app.
+- Configure localhost separately for development; a single relying-party ID
+  cannot cover both `localhost` and `tsunamidev.org`.
 
-The relying-party ID must be a registrable domain suffix of every configured origin. Use HTTPS in production; localhost is the development exception supported by WebAuthn.
+The production relying-party ID must be `tsunamidev.org`. Use HTTPS in
+production. Passkeys registered on `localhost` are separate from passkeys
+registered on `tsunamidev.org` and must be registered again in production.
 
 ## Deployment
 
