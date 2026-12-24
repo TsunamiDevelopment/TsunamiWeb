@@ -35,7 +35,8 @@ export function AccountSetupForm({ invitationMessage = "", initialName = "", ini
     if (updateError) { setError("We couldn’t establish your password. Please reopen the invitation."); setPending(false); return }
     const response = await fetch("/api/auth/complete-invitation", { method: "POST" })
     if (!response.ok) { const result = await response.json().catch(() => null) as { error?: string } | null; setError(result?.error ?? "Unable to finish account setup."); setPending(false); return }
-    router.replace("/portal")
+    const result = await response.json().catch(() => null) as { hasInquiry?: boolean } | null
+    router.replace(result?.hasInquiry ? "/portal/onboarding" : "/portal")
     router.refresh()
   }
 
