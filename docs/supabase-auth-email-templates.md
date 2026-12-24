@@ -64,8 +64,10 @@ The application also fails closed if `SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_UR
 
 Configure the exact values in **Authentication → URL Configuration**:
 
-- Production Site URL: the deployed TsunamiWeb origin.
-- Redirect URLs: the production callback origin and `http://localhost:3000/auth/callback` for local development.
+- Production Site URL: `https://tsunamidev.org`.
+- Redirect URLs: `https://tsunamidev.org/auth/callback`.
+- Add `https://www.tsunamidev.org/auth/callback` only if the `www` hostname
+  serves the app.
 - For local development, set the Site URL to `http://localhost:3000` while testing local email links, or use a separate Supabase project/environment. Do not expect a production Site URL to generate localhost links.
 
 Password reset and email-change templates should use the same callback pattern with their own Supabase types (`recovery`, `email_change`, `email_change_current`, or `email_change_new`) when those flows are enabled. The callback retains support for PKCE `code` links as well.

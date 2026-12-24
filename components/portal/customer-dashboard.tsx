@@ -246,7 +246,7 @@ const currency = new Intl.NumberFormat("en-US", {
   currency: "USD",
 })
 const stripePublishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
-const stripePromise = stripePublishableKey?.startsWith("pk_test_")
+const stripePromise = stripePublishableKey?.startsWith("pk_test_") || stripePublishableKey?.startsWith("pk_live_")
   ? loadStripe(stripePublishableKey)
   : null
 
@@ -751,7 +751,7 @@ export function CustomerDashboard({
     if (!payingInvoice) return
     if (!stripePromise) {
       setPaymentNotice(
-        "Card payments are not configured. Set NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY to your Stripe test publishable key, then restart or redeploy the app.",
+        "Card payments are not configured. Set NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY to your Stripe publishable key, then restart or redeploy the app.",
       )
       return
     }

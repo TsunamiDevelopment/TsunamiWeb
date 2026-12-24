@@ -10,26 +10,28 @@ Stripe Checkout links from the admin area.
 
 ## Configuration
 
-Start with Stripe test-mode credentials. Set these server-side environment
-variables in local development and the deployment environment:
+Set these environment variables in the deployment environment. Use live-mode
+credentials for production and test-mode credentials only for local or staging
+deployments:
 
 ```text
-STRIPE_SECRET_KEY=sk_test_...
-NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...
+STRIPE_SECRET_KEY=sk_live_...
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_live_...
 STRIPE_WEBHOOK_SECRET=whsec_...
-APP_BASE_URL=https://your-public-app-origin.example
+APP_BASE_URL=https://tsunamidev.org
 INVOICE_TAX_RATE_PERCENT=6.1
 ```
 
 `APP_BASE_URL` must be the HTTPS origin only, with no path. Local development
-may use `http://localhost:3000`. Never expose either Stripe secret as a
+may use `http://localhost:3000`. Never expose the Stripe secret key or webhook
+secret as a
 `NEXT_PUBLIC_` variable or commit real values. The publishable key is intended
 for client-side Stripe Elements.
 
-In Stripe Workbench, create a test-mode webhook endpoint at:
+In Stripe Workbench, create a live-mode webhook endpoint at:
 
 ```text
-https://your-public-app-origin.example/api/webhooks/stripe
+https://tsunamidev.org/api/webhooks/stripe
 ```
 
 Subscribe it to these events:
