@@ -10,7 +10,13 @@ export type AdminAccount = {
   isAdmin: boolean
   isDisabled: boolean
   deletionDaysRemaining: number | null
+  projectCount: number
+  invoiceCount: number
   roles: { id: string; name: string }[]
+  invitationStatus: "none" | "pending" | "active" | "expired" | "failed"
+  invitationSentAt: string | null
+  invitationAcceptedAt: string | null
+  invitationExpiresAt: string | null
 }
 
 export type AdminAccountEvent = {
@@ -22,6 +28,8 @@ export type AdminAccountEvent = {
   created_at: string
   completed_at: string | null
   details: { targetEmail?: string | null }
+  actor_email?: string | null
+  target_email?: string | null
 }
 
 export type AdminAccountData = {

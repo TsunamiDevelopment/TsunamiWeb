@@ -14,6 +14,7 @@ type RouteContext = { params: Promise<{ userId: string }> }
 
 type AccountAction =
   | "approve_email"
+  | "resend_email"
   | "disable"
   | "enable"
   | "assign_role"
@@ -31,17 +32,19 @@ async function getTarget(
     { data: userData, error: userError },
     { data: profile, error: profileError },
     { data: adminMembership, error: adminError },
+    { data: invitation, error: invitationError },
   ] = await Promise.all([
     admin.auth.admin.getUserById(userId),
     admin.from("profiles").select("id,disabled_at").eq("id", userId).maybeSingle(),
     admin.from("admin_users").select("user_id").eq("user_id", userId).maybeSingle(),
+    admin.from("account_invitations").select("status,expires_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ])
 
   if (userError || !userData.user) {
     return { error: responseError("Account not found.", 404) } as const
   }
 
-  if (profileError || adminError) {
+  if (profileError || adminError || invitationError) {
     return { error: responseError("Unable to load account status.", 503) } as const
   }
 
@@ -54,6 +57,7 @@ async function getTarget(
     profile,
     isAdmin: Boolean(adminMembership),
     isDisabled: !profile || Boolean(profile.disabled_at) || authBanActive,
+    invitationStatus: invitation?.status === "pending" && Date.parse(invitation.expires_at) <= Date.now() ? "expired" : invitation?.status ?? "none",
   } as const
 }
 
@@ -88,6 +92,7 @@ export async function PATCH(request: Request, context: RouteContext) {
 
   const actions: AccountAction[] = [
     "approve_email",
+    "resend_email",
     "disable",
     "enable",
     "assign_role",
@@ -146,6 +151,40 @@ export async function PATCH(request: Request, context: RouteContext) {
 
   if (action === "approve_email" && target.user.email_confirmed_at) {
     return responseError("This email address is already confirmed.", 409)
+  }
+
+  if ((action === "approve_email" || action === "resend_email") && target.invitationStatus === "pending") {
+    return responseError("Use the invitation actions for this pending account.", 409)
+  }
+
+  if (action === "resend_email") {
+    if (target.user.email_confirmed_at) {
+      return responseError("This email address is already confirmed.", 409)
+    }
+
+    if (!target.user.email) {
+      return responseError("This account has no email address to verify.", 409)
+    }
+
+    const origin = request.headers.get("origin") ?? new URL(request.url).origin
+    const { error: resendError } = await authorization.session.auth.resend({
+      type: "signup",
+      email: target.user.email,
+      options: {
+        emailRedirectTo: `${origin}/auth/callback`,
+      },
+    })
+
+    if (resendError) {
+      return responseError(
+        resendError.status === 429
+          ? "Too many verification emails were requested. Please wait before trying again."
+          : "Unable to resend the verification email.",
+        resendError.status === 429 ? 429 : 503,
+      )
+    }
+
+    return NextResponse.json({ ok: true }, { headers: jsonHeaders })
   }
 
   if (action === "enable" && !target.isDisabled) {
@@ -420,6 +459,32 @@ export async function DELETE(request: Request, context: RouteContext) {
       "The account was not deleted because its audit record could not be created.",
       503,
     )
+  }
+
+  const body = await request.json().catch(() => null) as {
+    deleteProjects?: unknown
+    deleteInvoices?: unknown
+  } | null
+  const deleteProjects = body?.deleteProjects !== false
+  const deleteInvoices = body?.deleteInvoices !== false
+
+  if (
+    (body?.deleteProjects !== undefined && typeof body.deleteProjects !== "boolean") ||
+    (body?.deleteInvoices !== undefined && typeof body.deleteInvoices !== "boolean")
+  ) {
+    await finishAdminAccountEvent(admin, eventId, "failed").catch(() => undefined)
+    return responseError("Choose valid project and invoice deletion options.", 400)
+  }
+
+  const { error: relatedDataError } = await admin.rpc("prepare_account_deletion", {
+    p_user_id: userId,
+    p_delete_projects: deleteProjects,
+    p_delete_invoices: deleteInvoices,
+  })
+
+  if (relatedDataError) {
+    await finishAdminAccountEvent(admin, eventId, "failed").catch(() => undefined)
+    return responseError("Unable to apply the selected project and invoice deletion options.", 503)
   }
 
   const { error } = await admin.auth.admin.deleteUser(userId)

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { createAdminServiceClient } from "@/lib/supabase/admin-account-management"
+import { notifyProjectStageTransition } from "@/lib/email/project-stage-notifications"
 
 type Context = { params: Promise<{ projectId: string }> }
 
@@ -50,6 +51,7 @@ export async function POST(request: Request, { params }: Context) {
         { status: 503 },
       )
     }
+    await notifyProjectStageTransition({ projectId, previousStage: project.workflow_stage, nextStage: "request_created", siteUrl: new URL(request.url).origin })
   }
 
   return NextResponse.json({ success: true })

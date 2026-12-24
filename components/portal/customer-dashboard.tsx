@@ -68,6 +68,7 @@ import {
 } from "@/components/ui/tooltip"
 import { projectRequestDetails } from "@/lib/projects/project-request-details"
 import { useStatusNotice } from "@/components/portal/use-status-notice"
+import { PasskeySettings } from "@/components/portal/passkey-settings"
 
 export type PortalProfile = {
   id: string
@@ -496,9 +497,9 @@ export function CustomerDashboard({
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("view") === "account") {
-      setActiveView("account")
+      router.replace("/account/settings")
     }
-  }, [])
+  }, [router])
 
   const [requestOpen, setRequestOpen] = useState(false)
   const [requestStep, setRequestStep] = useState(1)
@@ -558,15 +559,41 @@ export function CustomerDashboard({
   useEffect(() => {
     const supabase = createClient()
     let refreshTimeout: ReturnType<typeof setTimeout> | undefined
+    let projectRefreshTimeout: ReturnType<typeof setTimeout> | undefined
     const refresh = () => {
       if (refreshTimeout) clearTimeout(refreshTimeout)
       refreshTimeout = setTimeout(() => router.refresh(), 200)
+    }
+    const refreshProjects = () => {
+      if (projectRefreshTimeout) clearTimeout(projectRefreshTimeout)
+      projectRefreshTimeout = setTimeout(async () => {
+        const { data, error } = await supabase
+          .from("projects")
+          .select(
+            "id,name,description,status,due_date,updated_at,completed_at,workflow_stage,approval_status,assigned_team,review_attachment_path,review_attachment_name,customer_review_status,customer_review_reason",
+          )
+          .eq("user_id", profile.id)
+          .order("created_at", { ascending: false })
+
+        if (error) {
+          console.error("Unable to refresh customer project progress:", error)
+          refresh()
+          return
+        }
+
+        setProjectList((data ?? []).map((project) => normalizePortalProject(project as PortalProject)))
+      }, 150)
     }
     const channel = supabase
       .channel(`customer-billing-${profile.id}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "invoices" },
+        {
+          event: "*",
+          schema: "public",
+          table: "invoices",
+          filter: `user_id=eq.${profile.id}`,
+        },
         refresh,
       )
       .on(
@@ -576,8 +603,13 @@ export function CustomerDashboard({
       )
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "projects" },
-        refresh,
+        {
+          event: "*",
+          schema: "public",
+          table: "projects",
+          filter: `user_id=eq.${profile.id}`,
+        },
+        refreshProjects,
       )
       .on(
         "postgres_changes",
@@ -597,6 +629,7 @@ export function CustomerDashboard({
 
     return () => {
       if (refreshTimeout) clearTimeout(refreshTimeout)
+      if (projectRefreshTimeout) clearTimeout(projectRefreshTimeout)
       void supabase.removeChannel(channel)
     }
   }, [profile.id, router])
@@ -989,7 +1022,7 @@ export function CustomerDashboard({
                 <button
                   type="button"
                   onClick={() => {
-                    setActiveView("account")
+                    router.push("/account/settings")
                     setMenuOpen(false)
                   }}
                   className="w-full rounded-md px-3 py-2 text-left text-sm hover:bg-muted"
@@ -1811,6 +1844,11 @@ export function CustomerDashboard({
         </DialogContent>
       </Dialog>
 
+      <footer className="mx-auto flex w-full max-w-7xl items-center justify-between border-t px-4 py-6 text-xs text-muted-foreground sm:px-6 lg:px-8">
+        <span>© {new Date().getFullYear()} Tsunami Development</span>
+        <a href="/" className="transition hover:text-foreground">Back to website</a>
+      </footer>
+
     </main>
   )
 }
@@ -1837,6 +1875,47 @@ export function CustomerInvoicePaymentPage({
   const [paymentTotalCents, setPaymentTotalCents] = useState<number | null>(null)
   const [paymentPending, setPaymentPending] = useState(false)
   const setPaymentNotice = useStatusNotice()
+
+  useEffect(() => {
+    const supabase = createClient()
+    let refreshTimeout: ReturnType<typeof setTimeout> | undefined
+    const refresh = () => {
+      if (refreshTimeout) clearTimeout(refreshTimeout)
+      refreshTimeout = setTimeout(() => router.refresh(), 200)
+    }
+    const channel = supabase
+      .channel(`customer-invoice-${invoice.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "invoices",
+          filter: `id=eq.${invoice.id}`,
+        },
+        refresh,
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "invoice_payments",
+          filter: `invoice_id=eq.${invoice.id}`,
+        },
+        refresh,
+      )
+      .subscribe((status, error) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.error("Customer invoice realtime subscription failed:", error)
+        }
+      })
+
+    return () => {
+      if (refreshTimeout) clearTimeout(refreshTimeout)
+      void supabase.removeChannel(channel)
+    }
+  }, [invoice.id, router])
 
   const paymentRemainingCents = invoiceRemainingCents(invoice)
   const paymentSubtotalCents = invoiceSubtotalFromTotalCents(
@@ -2215,6 +2294,7 @@ export function CustomerProjectPage({
             "id,name,description,status,due_date,updated_at,completed_at,workflow_stage,approval_status,assigned_team",
           )
           .eq("id", initialProject.id)
+          .eq("user_id", profile.id)
           .maybeSingle()
 
         if (error) {
@@ -2246,17 +2326,39 @@ export function CustomerProjectPage({
         },
         () => router.refresh(),
       )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "invoices",
+          filter: `id=eq.${projectInvoice?.id ?? "00000000-0000-0000-0000-000000000000"}`,
+        },
+        () => router.refresh(),
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "invoice_payments",
+          filter: `invoice_id=eq.${projectInvoice?.id ?? "00000000-0000-0000-0000-000000000000"}`,
+        },
+        () => router.refresh(),
+      )
       .subscribe((status, error) => {
         if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
           console.error("Customer project realtime subscription failed:", error)
         }
       })
+    const progressPoll = window.setInterval(refreshProject, 5000)
 
     return () => {
       if (updateTimeout) clearTimeout(updateTimeout)
+      window.clearInterval(progressPoll)
       void client.removeChannel(channel)
     }
-  }, [initialProject.id])
+  }, [initialProject.id, profile.id, projectInvoice?.id, router])
 
   const canEdit = project.status === "planning"
 
@@ -2357,7 +2459,7 @@ export function CustomerProjectPage({
 
                 <button
                   type="button"
-                  onClick={() => router.push("/portal?view=account")}
+                  onClick={() => router.push("/account/settings")}
                   className="w-full rounded-md px-3 py-2 text-left text-sm hover:bg-slate-50"
                 >
                   Account settings
@@ -3171,6 +3273,7 @@ function AccountSettings({
           </form>
         </CardContent>
       </Card>
+      <PasskeySettings />
     </div>
   )
 }

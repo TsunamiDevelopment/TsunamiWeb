@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { createAdminServiceClient } from "@/lib/supabase/admin-account-management"
+import { notifyProjectStageTransition } from "@/lib/email/project-stage-notifications"
 
 export async function POST(request: Request) {
   const supabase = await createClient()
@@ -16,5 +17,18 @@ export async function POST(request: Request) {
   const admin = createAdminServiceClient()
   const { data: project, error } = await admin.from("projects").insert({ user_id: user.id, name, description, status: "planning", workflow_stage: "request_created", approval_status: "pending", due_date: dueDate }).select("id,name,description,status,due_date,updated_at,workflow_stage,approval_status,assigned_team").single()
   if (error || !project) return NextResponse.json({ error: "We couldn’t start the project request." }, { status: 503 })
-  return NextResponse.json({ project }, { status: 201 })
+  console.info("Project request created; triggering Request Created notification", {
+    projectId: project.id,
+    userId: user.id,
+  })
+  try {
+    const notification = await notifyProjectStageTransition({ projectId: project.id, previousStage: null, nextStage: "request_created", siteUrl: new URL(request.url).origin })
+    return NextResponse.json({ project, notification }, { status: 201 })
+  } catch (notificationError) {
+    console.error("Project request created but Request Created notification failed", {
+      projectId: project.id,
+      error: notificationError instanceof Error ? notificationError.message : "Unknown notification error",
+    })
+    return NextResponse.json({ project, notification: { status: "failed", error: "The request was created, but its notification could not be recorded." } }, { status: 201 })
+  }
 }

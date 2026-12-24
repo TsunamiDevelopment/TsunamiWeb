@@ -21,6 +21,7 @@ import {
   Link2,
   FileText,
   LayoutDashboard,
+  KeyRound,
   LogOut,
   MessageCircle,
   Paperclip,
@@ -32,6 +33,7 @@ import {
   Plus,
   Trash2,
   ShieldCheck,
+  Settings,
   X,
 } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
@@ -127,12 +129,6 @@ function findAvailableInvoiceNumber(existingNumbers: string[]) {
   }
 
   return null
-}
-
-function viewFromUrl(isFullAdmin: boolean, allowedPermissions: string[]): View {
-  if (typeof window === "undefined") return "overview"
-  const requestedView = new URLSearchParams(window.location.search).get("view") as View | null
-  return requestedView && viewValues.includes(requestedView) && canView(requestedView, isFullAdmin, allowedPermissions) ? requestedView : "overview"
 }
 
 const projectStatusClasses: Record<string, string> = {
@@ -388,7 +384,9 @@ export function AdminDashboard({
   const [customers, setCustomers] = useState(initialCustomers)
   const [projects, setProjects] = useState(initialProjects)
   const [invoices, setInvoices] = useState(initialInvoices)
-  const [view, setViewState] = useState<View>(() => viewFromUrl(isFullAdmin, allowedPermissions))
+  // Keep the first render identical on the server and client. The URL view is
+  // applied in an effect below, after hydration has completed.
+  const [view, setViewState] = useState<View>("overview")
   const setMessage = useStatusNotice()
   const [pending, setPending] = useState(false)
   const [createProjectOpen, setCreateProjectOpen] = useState(false)
@@ -687,25 +685,18 @@ export function AdminDashboard({
         }
       }
 
-      const { data, error } = await supabase
-        .from("invoices")
-        .update({
-          status,
-          updated_at: updatedAt,
-        })
-        .eq("id", id)
-        .select("id")
-        .maybeSingle()
+      const response = await fetch(`/api/admin/invoices/${id}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      })
+      const result = await response.json().catch(() => null) as {
+        error?: unknown
+        notification?: { status?: string; error?: string }
+      } | null
 
-      if (error || !data) {
-        setMessage(
-          commandError(
-            error,
-            "update invoice status",
-            "Invoice status was not updated.",
-            true,
-          ),
-        )
+      if (!response.ok) {
+        setMessage(typeof result?.error === "string" ? result.error : "Invoice status was not updated.")
         return false
       }
 
@@ -1114,10 +1105,16 @@ export function AdminDashboard({
             <span className="hidden text-sm text-muted-foreground sm:inline">
               {adminEmail}
             </span>
-            <Button variant="outline" size="sm" onClick={signOut}>
-              <LogOut aria-hidden="true" data-icon="inline-start" />
-              Sign out
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm"><Settings aria-hidden="true" data-icon="inline-start" /><span className="hidden sm:inline">Account settings</span><ChevronDown aria-hidden="true" className="size-4" /></Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuItem onClick={() => router.push("/account/settings")}><Settings aria-hidden="true" data-icon="inline-start" />Account settings</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => void signOut()} className="text-destructive focus:text-destructive"><LogOut aria-hidden="true" data-icon="inline-start" />Sign out</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
       </header>
@@ -1468,6 +1465,8 @@ export function AdminProjectPage({
   )
   const [teamAssignmentOpen, setTeamAssignmentOpen] = useState(false)
   const [dateEditorOpen, setDateEditorOpen] = useState(false)
+  const [approvalDatePromptOpen, setApprovalDatePromptOpen] = useState(false)
+  const [approvalReason, setApprovalReason] = useState("")
   const [teamEditorOpen, setTeamEditorOpen] = useState(false)
   const [selectedWorkflowStage, setSelectedWorkflowStage] = useState(
     projectWorkflowStage(initialProject),
@@ -1650,6 +1649,7 @@ export function AdminProjectPage({
     assignedTeam: string | null = project.assigned_team ?? null,
     successNotice = "Project workflow updated.",
     changeReason = "",
+    approvalTargetDate?: string | null,
   ): Promise<boolean> {
     setPending(true)
     setNotice("")
@@ -1674,28 +1674,26 @@ export function AdminProjectPage({
     let workflowSaved = false
 
     try {
-      const { data, error } = await supabase
-        .from("projects")
-        .update({
-          workflow_stage: nextWorkflowStage,
-          approval_status: approvalStatus,
-          assigned_team: assignedTeam,
-          status,
-          updated_at: updatedAt,
-        })
-        .eq("id", project.id)
-        .select("id")
-        .maybeSingle()
+      const response = await fetch(`/api/admin/projects/${project.id}/workflow`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          workflowStage: nextWorkflowStage,
+          assignedTeam,
+          reason: changeReason.trim() || null,
+          ...(nextWorkflowStage === "approved"
+            ? { targetDate: approvalTargetDate ?? null }
+            : {}),
+        }),
+      })
+      const result = await response.json().catch(() => null) as {
+        error?: unknown
+        notification?: { status?: string; error?: string }
+        dateChange?: { previousDate: string | null; nextDate: string | null; changed: boolean } | null
+      } | null
 
-      if (error || !data) {
-        setNotice(
-          commandError(
-            error,
-            "update the project workflow",
-            "The project workflow could not be updated.",
-            true,
-          ),
-        )
+      if (!response.ok) {
+        setNotice(typeof result?.error === "string" ? result.error : "The project workflow could not be updated.")
         return false
       }
 
@@ -1706,6 +1704,7 @@ export function AdminProjectPage({
         approval_status: approvalStatus,
         assigned_team: assignedTeam,
         status,
+        due_date: nextWorkflowStage === "approved" ? approvalTargetDate ?? null : project.due_date,
         updated_at: updatedAt,
       }))
       setSelectedTeam(assignedTeam ?? "")
@@ -1717,6 +1716,19 @@ export function AdminProjectPage({
       const stageLabel =
         workflowStageOptions.find((stage) => stage.value === nextWorkflowStage)
           ?.label ?? nextWorkflowStage.replaceAll("_", " ")
+      const dateChange = result?.dateChange
+      const dateMessage =
+        nextWorkflowStage === "approved" && dateChange
+          ? dateChange.changed
+            ? dateChange.nextDate
+              ? dateChange.previousDate
+                ? `Target date changed from ${date(dateChange.previousDate)} to ${date(dateChange.nextDate)}.`
+                : `Target date set to ${date(dateChange.nextDate)}.`
+              : "Target date removed."
+            : dateChange.nextDate
+              ? `Target date confirmed as ${date(dateChange.nextDate)}.`
+              : "No target date is set."
+          : ""
       const { error: activityError } = await supabase
         .from("project_updates")
         .insert({
@@ -1724,19 +1736,28 @@ export function AdminProjectPage({
           actor_user_id: adminUserId,
           update_type: "workflow",
           title: `Project moved to ${stageLabel}`,
-          message:
-            changeReason.trim() ||
-            (nextWorkflowStage === "team_assigned" && assignedTeam
+          message: [
+            changeReason.trim(),
+            dateMessage,
+            nextWorkflowStage === "team_assigned" && assignedTeam
               ? `Assigned team: ${assignedTeam}`
-              : ""),
+              : "",
+          ].filter(Boolean).join(" "),
         })
 
       setProjectUpdatesVersion((version) => version + 1)
+      const notificationWarning =
+        result?.notification?.status === "failed"
+          ? result.notification.error ?? "The client notification could not be recorded."
+          : null
       setNotice(
         activityError
           ? `${successNotice.replace(/\.$/, "")}, but its customer activity could not be recorded.`
+          : notificationWarning
+            ? `${successNotice.replace(/\.$/, "")}, but ${notificationWarning.toLowerCase()}`
           : successNotice,
       )
+      if (nextWorkflowStage === "approved") setApprovalDatePromptOpen(false)
       return true
     } catch {
       if (workflowSaved) {
@@ -1751,6 +1772,23 @@ export function AdminProjectPage({
     } finally {
       setPending(false)
     }
+  }
+
+  function promptForApproval() {
+    setApprovalReason("")
+    setTargetDate(project.due_date ?? "")
+    setApprovalDatePromptOpen(true)
+  }
+
+  async function approveWithTargetDate(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    await changeWorkflow(
+      "approved",
+      project.assigned_team,
+      "Project approved.",
+      approvalReason,
+      targetDate || null,
+    )
   }
 
   async function saveTargetDate(event: React.FormEvent<HTMLFormElement>) {
@@ -2001,6 +2039,14 @@ export function AdminProjectPage({
     event.preventDefault()
     if (!statusChangeReason.trim()) {
       setNotice("Enter a reason for changing the workflow status.")
+      return
+    }
+    if (selectedWorkflowStage === "approved") {
+      setStatusEditorOpen(false)
+      setApprovalReason(statusChangeReason)
+      setStatusChangeReason("")
+      setTargetDate(project.due_date ?? "")
+      setApprovalDatePromptOpen(true)
       return
     }
     const updated = await changeWorkflow(
@@ -2549,6 +2595,43 @@ export function AdminProjectPage({
         )}
 
         <Dialog
+          open={approvalDatePromptOpen}
+          onOpenChange={setApprovalDatePromptOpen}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Confirm the target date</DialogTitle>
+              <DialogDescription>
+                This project will be approved after you confirm its target date. The customer will see and receive an update explaining whether the date stayed the same or changed.
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={approveWithTargetDate} className="grid gap-4">
+              <div className="grid gap-1.5">
+                <Label htmlFor="approval-target-date">Target date</Label>
+                <Input
+                  id="approval-target-date"
+                  type="date"
+                  value={targetDate}
+                  disabled={pending}
+                  onChange={(event) => setTargetDate(event.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Leave the existing date unchanged to confirm it, or choose a new date.
+                </p>
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" disabled={pending} onClick={() => setApprovalDatePromptOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={pending}>
+                  {pending ? "Approving…" : "Approve project"}
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog
           open={statusEditorOpen}
           onOpenChange={(open) => {
             setStatusEditorOpen(open)
@@ -2658,7 +2741,7 @@ export function AdminProjectPage({
                             <Button
                               type="button"
                               disabled={pending}
-                              onClick={() => void changeWorkflow("approved")}
+                              onClick={promptForApproval}
                             >
                               Approve project
                             </Button>
@@ -2682,7 +2765,7 @@ export function AdminProjectPage({
                           <Button
                             type="button"
                             disabled={pending}
-                            onClick={() => void changeWorkflow("approved")}
+                            onClick={promptForApproval}
                           >
                             Approve after details
                           </Button>

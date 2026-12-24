@@ -31,16 +31,32 @@ export async function authorizeAdmin(): Promise<AdminAuthorization> {
 }
 
 export function createAdminServiceClient() {
-  const supabaseUrl =
-    process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL
+  const publicSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const serverSupabaseUrl = process.env.SUPABASE_URL ?? publicSupabaseUrl
 
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
 
-  if (!supabaseUrl || !serviceRoleKey) {
+  if (!serverSupabaseUrl || !serviceRoleKey) {
     throw new Error("Supabase admin configuration is unavailable")
   }
 
-  return createSupabaseClient(supabaseUrl, serviceRoleKey, {
+  if (publicSupabaseUrl) {
+    let publicOrigin: string
+    let serverOrigin: string
+
+    try {
+      publicOrigin = new URL(publicSupabaseUrl).origin
+      serverOrigin = new URL(serverSupabaseUrl).origin
+    } catch {
+      throw new Error("Supabase URL configuration is invalid")
+    }
+
+    if (publicOrigin !== serverOrigin) {
+      throw new Error("Supabase URL configuration points to different projects")
+    }
+  }
+
+  return createSupabaseClient(serverSupabaseUrl, serviceRoleKey, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,
@@ -134,11 +150,11 @@ export async function loadAdminAccountData(): Promise<AdminAccountData> {
   }
 
   const userIds = users.map((user) => user.id)
+  const now = Date.now()
 
   const [
     profilesResult,
     adminUsersResult,
-    eventsResult,
     customRolesResult,
     userRoleAssignments,
   ] = await Promise.all([
@@ -152,14 +168,6 @@ export async function loadAdminAccountData(): Promise<AdminAccountData> {
     supabase.from("admin_users").select("user_id"),
 
     supabase
-      .from("admin_account_events")
-      .select(
-        "id,actor_user_id,target_user_id,event_type,status,created_at,completed_at,details"
-      )
-      .order("created_at", { ascending: false })
-      .limit(30),
-
-    supabase
       .from("roles")
       .select("id,name,description,role_permissions(permission)")
       .order("name"),
@@ -167,11 +175,18 @@ export async function loadAdminAccountData(): Promise<AdminAccountData> {
     loadCustomRoleAssignments(supabase, userIds),
   ])
 
+  const invitationsResult = userIds.length
+    ? await supabase
+        .from("account_invitations")
+        .select("id,user_id,status,created_at,accepted_at,expires_at")
+        .in("user_id", userIds)
+        .order("created_at", { ascending: false })
+    : { data: [], error: null }
+
   if (
     profilesResult.error ||
     adminUsersResult.error ||
-    eventsResult.error ||
-    customRolesResult.error
+    customRolesResult.error || invitationsResult.error
   ) {
     throw new Error("Unable to load administrator account data")
   }
@@ -183,24 +198,35 @@ export async function loadAdminAccountData(): Promise<AdminAccountData> {
   const adminIds = new Set(
     (adminUsersResult.data ?? []).map((admin) => admin.user_id)
   )
+  const invitationsByUser = new Map<string, {
+    status: "pending" | "active" | "expired" | "failed"
+    created_at: string
+    accepted_at: string | null
+    expires_at: string
+  }>()
+  for (const invitation of invitationsResult.data ?? []) {
+    if (!invitation.user_id || invitationsByUser.has(invitation.user_id)) continue
+    const status = invitation.status === "pending" && Date.parse(invitation.expires_at) <= now
+      ? "expired"
+      : invitation.status
+    invitationsByUser.set(invitation.user_id, { ...invitation, status })
+  }
   const customRoleUserIds = new Set(
     userRoleAssignments.map((assignment) => assignment.user_id)
   )
 
-  const now = Date.now()
-  const accountIdsWithoutAdmin = users
-    .filter((user) => !adminIds.has(user.id))
-    .map((user) => user.id)
   const projectOwnerIds = new Set<string>()
+  const projectCountsByUser = new Map<string, number>()
+  const invoiceCountsByUser = new Map<string, number>()
   const projectQueryBatchSize = 500
   const projectPageSize = 1000
 
   for (
     let batchStart = 0;
-    batchStart < accountIdsWithoutAdmin.length;
+    batchStart < userIds.length;
     batchStart += projectQueryBatchSize
   ) {
-    const userIdBatch = accountIdsWithoutAdmin.slice(
+    const userIdBatch = userIds.slice(
       batchStart,
       batchStart + projectQueryBatchSize,
     )
@@ -219,9 +245,38 @@ export async function loadAdminAccountData(): Promise<AdminAccountData> {
 
       for (const project of projects ?? []) {
         projectOwnerIds.add(project.user_id)
+        projectCountsByUser.set(
+          project.user_id,
+          (projectCountsByUser.get(project.user_id) ?? 0) + 1,
+        )
       }
 
       if ((projects ?? []).length < projectPageSize) break
+    }
+  }
+
+  for (let batchStart = 0; batchStart < userIds.length; batchStart += projectQueryBatchSize) {
+    const userIdBatch = userIds.slice(batchStart, batchStart + projectQueryBatchSize)
+    for (let offset = 0; ; offset += projectPageSize) {
+      const { data: invoices, error: invoicesError } = await supabase
+        .from("invoices")
+        .select("user_id")
+        .in("user_id", userIdBatch)
+        .order("id")
+        .range(offset, offset + projectPageSize - 1)
+
+      if (invoicesError) {
+        throw new Error("Unable to verify invoice ownership for account cleanup")
+      }
+
+      for (const invoice of invoices ?? []) {
+        invoiceCountsByUser.set(
+          invoice.user_id,
+          (invoiceCountsByUser.get(invoice.user_id) ?? 0) + 1,
+        )
+      }
+
+      if ((invoices ?? []).length < projectPageSize) break
     }
   }
 
@@ -264,6 +319,7 @@ export async function loadAdminAccountData(): Promise<AdminAccountData> {
         ? Date.parse(user.banned_until) > Date.now()
         : false
 
+      const invitation = invitationsByUser.get(user.id)
       return {
         id: user.id,
         email: user.email ?? null,
@@ -285,14 +341,22 @@ export async function loadAdminAccountData(): Promise<AdminAccountData> {
                 now,
               )
             : null,
+        projectCount: projectCountsByUser.get(user.id) ?? 0,
+        invoiceCount: invoiceCountsByUser.get(user.id) ?? 0,
         roles: userRolesByUser.get(user.id) ?? [],
+        invitationStatus: invitation?.status ?? "none",
+        invitationSentAt: invitation?.created_at ?? null,
+        invitationAcceptedAt: invitation?.accepted_at ?? null,
+        invitationExpiresAt: invitation?.expires_at ?? null,
       }
     })
     .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
 
   return {
     accounts,
-    events: (eventsResult.data ?? []) as AdminAccountEvent[],
+    // Activity is loaded by the dedicated paginated endpoint only when the
+    // Activity tab is opened. Do not preload audit history with the directory.
+    events: [] as AdminAccountEvent[],
     roles: customRoles,
   }
 }

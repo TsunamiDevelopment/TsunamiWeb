@@ -5,6 +5,7 @@ import {
   getStripeClient,
   StripeConfigurationError,
 } from "@/lib/stripe"
+import { notifyProjectStageTransition } from "@/lib/email/project-stage-notifications"
 
 export async function POST(request: Request) {
   const signature = request.headers.get("stripe-signature")
@@ -58,6 +59,11 @@ export async function POST(request: Request) {
         { error: "Unable to update the invoice payment." },
         { status: 500 },
       )
+    }
+
+    const { data: paidInvoice } = await admin.from("invoices").select("project_id").eq("id", invoiceId).maybeSingle()
+    if (paidInvoice?.project_id) {
+      await notifyProjectStageTransition({ projectId: paidInvoice.project_id, previousStage: null, nextStage: "finished", siteUrl: new URL(request.url).origin })
     }
 
     return NextResponse.json({ received: true })
@@ -174,6 +180,11 @@ export async function POST(request: Request) {
       { error: "Unable to record the payment." },
       { status: 500 },
     )
+  }
+
+  const { data: paidInvoice } = await admin.from("invoices").select("project_id").eq("id", invoiceId).maybeSingle()
+  if (paidInvoice?.project_id) {
+    await notifyProjectStageTransition({ projectId: paidInvoice.project_id, previousStage: null, nextStage: "finished", siteUrl: new URL(request.url).origin })
   }
 
   return NextResponse.json({ received: true })

@@ -1,11 +1,15 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Check,
+  Clipboard,
   CircleAlert,
   Clock3,
   KeyRound,
+  Mail,
+  MoreHorizontal,
+  Pencil,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -33,6 +37,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 
 import type {
   AdminAccount,
@@ -43,7 +55,7 @@ import type { AdminRole } from "@/components/portal/admin-role-types"
 import { rolePermissions } from "@/components/portal/admin-role-types"
 import { useStatusNotice } from "@/components/portal/use-status-notice"
 
-type Action = "approve_email" | "disable" | "enable"
+type Action = "approve_email" | "resend_email" | "disable" | "enable"
 type AccountChannel = "directory" | "roles" | "activity"
 const accountChannelValues: AccountChannel[] = ["directory", "roles", "activity"]
 
@@ -79,29 +91,67 @@ export function AdminAccountManager({
 }) {
   const [data, setData] = useState(initialData)
   const [filter, setFilter] = useState("")
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "disabled" | "email_pending" | "email_confirmed" | "invitation_pending" | "invitation_expired">("all")
+  const [roleFilter, setRoleFilter] = useState("all")
   const [pendingId, setPendingId] = useState("")
   const [refreshing, setRefreshing] = useState(false)
   const setNotice = useStatusNotice()
   const [deleteId, setDeleteId] = useState("")
   const [deleteConfirmation, setDeleteConfirmation] = useState("")
-  const [channel, setChannel] = useState<AccountChannel>(accountChannelFromUrl)
+  const [deleteProjects, setDeleteProjects] = useState(true)
+  const [deleteInvoices, setDeleteInvoices] = useState(true)
+  const [channel, setChannel] = useState<AccountChannel>("directory")
   const [accessAccountId, setAccessAccountId] = useState("")
   const [editingCustomerId, setEditingCustomerId] = useState("")
   const [customerName, setCustomerName] = useState("")
   const [customerCompany, setCustomerCompany] = useState("")
   const [customerPending, setCustomerPending] = useState(false)
+  const [invitationOpen, setInvitationOpen] = useState(false)
+  const [invitationPending, setInvitationPending] = useState(false)
+  const [invitationEmail, setInvitationEmail] = useState("")
+  const [invitationName, setInvitationName] = useState("")
+  const [invitationCompany, setInvitationCompany] = useState("")
+  const [invitationRole, setInvitationRole] = useState("")
+  const [invitationMessage, setInvitationMessage] = useState("")
+  const liveRefreshInFlight = useRef(false)
+  const [activityEvents, setActivityEvents] = useState<AdminAccountEvent[]>(initialData.events)
+  const [activityPage, setActivityPage] = useState(1)
+  const [activityTotalPages, setActivityTotalPages] = useState(1)
+  const [activityTypeFilter, setActivityTypeFilter] = useState("all")
+  const [activityStatusFilter, setActivityStatusFilter] = useState("all")
+  const [activitySearch, setActivitySearch] = useState("")
+  const [activityLoading, setActivityLoading] = useState(false)
+  const [activityError, setActivityError] = useState("")
+  const activityRequestSequence = useRef(0)
+
+  useEffect(() => {
+    setChannel(accountChannelFromUrl())
+  }, [])
 
   const visibleAccounts = useMemo(() => {
     const normalized = filter.trim().toLowerCase()
 
-    if (!normalized) return data.accounts
+    return data.accounts.filter((account) => {
+      const matchesSearch = !normalized ||
+        `${account.email ?? ""} ${account.displayName} ${account.companyName}`
+          .toLowerCase()
+          .includes(normalized)
+      const matchesStatus =
+        statusFilter === "all" ||
+        (statusFilter === "active" && !account.isDisabled && account.invitationStatus !== "pending" && account.invitationStatus !== "expired") ||
+        (statusFilter === "disabled" && account.isDisabled) ||
+        (statusFilter === "email_pending" && !account.emailConfirmedAt) ||
+        (statusFilter === "email_confirmed" && Boolean(account.emailConfirmedAt)) ||
+        (statusFilter === "invitation_pending" && account.invitationStatus === "pending") ||
+        (statusFilter === "invitation_expired" && account.invitationStatus === "expired")
+      const matchesRole =
+        roleFilter === "all" ||
+        (roleFilter === "full_admin" && account.isAdmin) ||
+        account.roles.some((role) => role.id === roleFilter)
 
-    return data.accounts.filter((account) =>
-      `${account.email ?? ""} ${account.displayName} ${account.companyName}`
-        .toLowerCase()
-        .includes(normalized)
-    )
-  }, [data.accounts, filter])
+      return matchesSearch && matchesStatus && matchesRole
+    })
+  }, [data.accounts, filter, roleFilter, statusFilter])
 
   const accessAccount = data.accounts.find(
     (account) => account.id === accessAccountId
@@ -111,7 +161,39 @@ export function AdminAccountManager({
     (account) => account.id === editingCustomerId
   )
 
-  async function refreshAccounts() {
+  const loadActivityPage = useCallback(async (page: number, eventType: string, status: string, search: string) => {
+    const requestSequence = activityRequestSequence.current + 1
+    activityRequestSequence.current = requestSequence
+    setActivityLoading(true)
+    setActivityError("")
+    const params = new URLSearchParams({ page: String(page), eventType, status })
+    if (search.trim()) params.set("search", search.trim())
+    try {
+      const response = await fetch(`/api/admin/account-activity?${params.toString()}`, { cache: "no-store" })
+      const result = await response.json().catch(() => null) as { events?: AdminAccountEvent[]; totalPages?: number; error?: string } | null
+      if (!response.ok || !result?.events) throw new Error(result?.error ?? "Unable to load account activity.")
+      if (requestSequence !== activityRequestSequence.current) return
+      setActivityEvents(result.events)
+      setActivityTotalPages(result.totalPages ?? 1)
+    } catch (error) {
+      if (requestSequence !== activityRequestSequence.current) return
+      setActivityError(error instanceof Error ? error.message : "Unable to load account activity.")
+      setActivityEvents([])
+      setActivityTotalPages(1)
+    } finally {
+      if (requestSequence === activityRequestSequence.current) setActivityLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (channel !== "activity") return
+    const timer = window.setTimeout(() => {
+      void loadActivityPage(activityPage, activityTypeFilter, activityStatusFilter, activitySearch)
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [activityPage, activitySearch, activityStatusFilter, activityTypeFilter, channel, loadActivityPage])
+
+  const refreshAccounts = useCallback(async () => {
     const response = await fetch("/api/admin/users", {
       cache: "no-store",
     })
@@ -130,7 +212,35 @@ export function AdminAccountManager({
     }
 
     setData(result)
-  }
+  }, [])
+
+  useEffect(() => {
+    let disposed = false
+
+    const refreshInBackground = async () => {
+      if (disposed || document.hidden || liveRefreshInFlight.current) return
+      liveRefreshInFlight.current = true
+      try {
+        await refreshAccounts()
+      } catch {
+        // Keep the current directory visible when a background refresh fails.
+        // The manual Refresh action still reports errors to the administrator.
+      } finally {
+        liveRefreshInFlight.current = false
+      }
+    }
+
+    const interval = window.setInterval(() => { void refreshInBackground() }, 15000)
+    window.addEventListener("focus", refreshInBackground)
+    document.addEventListener("visibilitychange", refreshInBackground)
+
+    return () => {
+      disposed = true
+      window.clearInterval(interval)
+      window.removeEventListener("focus", refreshInBackground)
+      document.removeEventListener("visibilitychange", refreshInBackground)
+    }
+  }, [refreshAccounts])
 
   async function refreshNow() {
     setRefreshing(true)
@@ -176,6 +286,8 @@ export function AdminAccountManager({
       setNotice(
         action === "approve_email"
           ? "Email approved. The account can now sign in."
+          : action === "resend_email"
+            ? "Verification email sent."
           : action === "disable"
             ? "Account disabled."
             : "Account enabled."
@@ -251,6 +363,8 @@ export function AdminAccountManager({
     try {
       const response = await fetch(`/api/admin/users/${account.id}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deleteProjects, deleteInvoices }),
       })
 
       const result = await response.json().catch(() => null) as
@@ -266,6 +380,8 @@ export function AdminAccountManager({
       await refreshAccounts()
       setDeleteId("")
       setDeleteConfirmation("")
+      setDeleteProjects(true)
+      setDeleteInvoices(true)
       setNotice("Account permanently deleted.")
     } catch (error) {
       setNotice(
@@ -326,6 +442,39 @@ export function AdminAccountManager({
     }
   }
 
+  async function createInvitation(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setInvitationPending(true)
+    setNotice("")
+    try {
+      const response = await fetch("/api/admin/invitations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: invitationEmail, displayName: invitationName, companyName: invitationCompany, roleId: invitationRole || null, message: invitationMessage }) })
+      const result = await response.json().catch(() => null) as { error?: string } | null
+      if (!response.ok) throw new Error(result?.error ?? "Unable to send the invitation.")
+      await refreshAccounts()
+      setInvitationOpen(false)
+      setInvitationEmail(""); setInvitationName(""); setInvitationCompany(""); setInvitationRole(""); setInvitationMessage("")
+      setNotice("Invitation sent. The customer can create their password from the email.")
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Unable to send the invitation.")
+    } finally { setInvitationPending(false) }
+  }
+
+  async function resendInvitation(account: AdminAccount) {
+    setPendingId(account.id); setNotice("")
+    try {
+      const response = await fetch(`/api/admin/invitations/${account.id}`, { method: "POST" })
+      const result = await response.json().catch(() => null) as { error?: string } | null
+      if (!response.ok) throw new Error(result?.error ?? "Unable to resend the invitation.")
+      await refreshAccounts(); setNotice("Invitation resent.")
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Unable to resend the invitation.") }
+    finally { setPendingId("") }
+  }
+
+  function copyInvitationDetails(account: AdminAccount) {
+    void navigator.clipboard.writeText([`Email: ${account.email ?? ""}`, `Status: ${account.invitationStatus}`, `Sent: ${account.invitationSentAt ? dateTime(account.invitationSentAt) : "Not available"}`, `Accepted: ${account.invitationAcceptedAt ? dateTime(account.invitationAcceptedAt) : "Not accepted"}`].join("\n"))
+    setNotice("Invitation details copied.")
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <div className="rounded-lg border bg-background p-1.5">
@@ -358,26 +507,69 @@ export function AdminAccountManager({
 
       {channel === "roles" ? <RoleManager initialRoles={data.roles} /> : <>
       {channel === "directory" && <Card>
-        <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <CardTitle>Account directory</CardTitle>
+        <CardHeader className="border-b bg-muted/10">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0">
+            <CardTitle className="flex flex-wrap items-center gap-2">
+              Account directory
+              {data.accounts.filter((account) => account.invitationStatus === "pending").length > 0 && <Badge variant="outline">{data.accounts.filter((account) => account.invitationStatus === "pending").length} invitation{data.accounts.filter((account) => account.invitationStatus === "pending").length === 1 ? "" : "s"} pending</Badge>}
+            </CardTitle>
             <CardDescription className="mt-1">
-              Assign roles, manage access, and review email verification.
+              Manage customer access, verification, and account security.
             </CardDescription>
           </div>
 
-          <div className="flex w-full items-center gap-2 sm:max-w-lg">
-            <Search
-              aria-hidden="true"
-              className="size-4 shrink-0 text-muted-foreground"
-            />
+          <Button onClick={() => setInvitationOpen(true)} className="w-full shrink-0 lg:w-auto">
+            <Mail aria-hidden="true" data-icon="inline-start" />
+            Create account
+          </Button>
 
-            <Input
-              aria-label="Search accounts"
-              placeholder="Search by email, name, or company"
-              value={filter}
-              onChange={(event) => setFilter(event.target.value)}
-            />
+          </div>
+
+          <div className="flex flex-col gap-2 pt-4 lg:flex-row lg:items-center">
+            <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                aria-label="Search accounts"
+                placeholder="Search accounts"
+                className="pl-9"
+                value={filter}
+                onChange={(event) => setFilter(event.target.value)}
+              />
+            </div>
+
+            <select
+              aria-label="Filter accounts by status"
+              className="h-10 rounded-md border bg-background px-3 text-sm text-foreground shadow-sm outline-none focus:ring-2 focus:ring-ring"
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)}
+            >
+              <option value="all">All statuses</option>
+              <option value="active">Active</option>
+              <option value="disabled">Disabled</option>
+              <option value="email_pending">Email pending</option>
+              <option value="email_confirmed">Email confirmed</option>
+              <option value="invitation_pending">Invitation pending</option>
+              <option value="invitation_expired">Invitation expired</option>
+            </select>
+
+            <select
+              aria-label="Filter accounts by role"
+              className="h-10 max-w-[190px] rounded-md border bg-background px-3 text-sm text-foreground shadow-sm outline-none focus:ring-2 focus:ring-ring"
+              value={roleFilter}
+              onChange={(event) => setRoleFilter(event.target.value)}
+            >
+              <option value="all">All roles</option>
+              {data.accounts.some((account) => account.isAdmin) && (
+                <option value="full_admin">Full administrator</option>
+              )}
+              {data.roles.map((role) => (
+                <option key={role.id} value={role.id}>{role.name}</option>
+              ))}
+            </select>
 
             <Button
               size="sm"
@@ -385,16 +577,14 @@ export function AdminAccountManager({
               disabled={refreshing}
               onClick={refreshNow}
             >
-              <RefreshCw
-                aria-hidden="true"
-                data-icon="inline-start"
-              />
-              {refreshing ? "Refreshing…" : "Refresh"}
+              <RefreshCw aria-hidden="true" data-icon="inline-start" />
+              <span className="hidden sm:inline">{refreshing ? "Refreshing…" : "Refresh"}</span>
+              <span className="sm:hidden">Refresh</span>
             </Button>
           </div>
         </CardHeader>
 
-        <CardContent className="flex flex-col gap-4">
+        <CardContent className="flex flex-col gap-3 p-4 sm:p-5">
           {visibleAccounts.map((account) => {
             const isSelf = account.id === adminUserId
             const expectedEmail = account.email ?? account.id
@@ -403,23 +593,17 @@ export function AdminAccountManager({
             return (
               <article
                 key={account.id}
-                className="rounded-lg border bg-background p-4 sm:p-5"
+                className="rounded-xl border bg-background p-4 shadow-sm transition-shadow hover:shadow-md"
               >
-                <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="break-all font-semibold">
+                      <h3 className="min-w-0 break-all text-base font-semibold tracking-tight sm:text-lg">
                         {account.email ?? "Email unavailable"}
                       </h3>
 
-                      <Badge
-                        variant={
-                          account.isDisabled
-                            ? "destructive"
-                            : "secondary"
-                        }
-                      >
-                        {account.isDisabled ? "Disabled" : "Active"}
+                      <Badge variant={account.isDisabled ? "destructive" : account.invitationStatus === "pending" ? "outline" : account.invitationStatus === "expired" ? "destructive" : "secondary"}>
+                        {account.isDisabled ? "Disabled" : account.invitationStatus === "pending" ? "Invitation pending" : account.invitationStatus === "expired" ? "Invitation expired" : "Active"}
                       </Badge>
 
                       <Badge
@@ -435,26 +619,24 @@ export function AdminAccountManager({
                       </Badge>
 
                       {account.deletionDaysRemaining !== null && (
-                        <Badge variant="destructive">
+                        <Badge variant="destructive" className="gap-1">
+                          <Clock3 aria-hidden="true" className="size-3" />
                           {account.deletionDaysRemaining === 0
-                            ? "Deletion eligible"
-                            : `${account.deletionDaysRemaining} ${account.deletionDaysRemaining === 1 ? "day" : "days"} until deletion`}
+                            ? "Pending deletion"
+                            : `Auto-delete in ${account.deletionDaysRemaining}d`}
                         </Badge>
                       )}
 
                     </div>
 
-                    {(account.displayName || account.companyName) && (
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {[account.displayName, account.companyName]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </p>
-                    )}
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {account.displayName || "No customer name provided"}
+                      {account.companyName && <span> · {account.companyName}</span>}
+                    </p>
 
-                    <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-                      <span className="font-medium text-muted-foreground">
-                        Access:
+                    <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+                      <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        Access
                       </span>
                       {account.isAdmin && <Badge variant="default">Full administrator</Badge>}
                       {account.roles.slice(0, 2).map((role) => <Badge key={role.id} variant="outline">{role.name}</Badge>)}
@@ -462,106 +644,105 @@ export function AdminAccountManager({
                       {!account.isAdmin && account.roles.length === 0 && <span className="text-xs text-muted-foreground">No custom roles</span>}
                     </div>
 
-                    <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                    <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                       <span>Created {dateTime(account.createdAt)}</span>
-                      <span>
-                        Last sign-in{" "}
-                        {account.lastSignInAt
-                          ? dateTime(account.lastSignInAt)
-                          : "Never"}
-                      </span>
+                      {account.invitationSentAt && <span>Invitation sent {dateTime(account.invitationSentAt)}</span>}
+                      {account.invitationAcceptedAt && <span>Accepted {dateTime(account.invitationAcceptedAt)}</span>}
+                      <span>Last sign-in {account.lastSignInAt ? dateTime(account.lastSignInAt) : "Never"}</span>
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-3 xl:justify-end">
-                    {account.hasProfile && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={customerPending}
-                        onClick={() => startEditingCustomer(account)}
-                      >
-                        Edit
-                      </Button>
-                    )}
-                    <Button size="sm" variant="outline" disabled={isSelf || account.isDisabled || isPending} onClick={() => setAccessAccountId(account.id)}>Manage access</Button>
-
-                    {isSelf && (
-                      <span className="sr-only">
-                        Your own account roles cannot be changed here.
-                      </span>
-                    )}
-
-                    {!account.emailConfirmedAt && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={isPending || account.isDisabled}
-                        onClick={() =>
-                          performAction(account, "approve_email")
-                        }
-                      >
-                        <Check
-                          aria-hidden="true"
-                          data-icon="inline-start"
-                        />
-                        Approve email
-                      </Button>
-                    )}
-
-                    {account.isDisabled ? (
+                  <div className="flex shrink-0 items-center gap-2 self-end sm:self-start">
+                    {account.invitationStatus === "pending" && (
                       <Button
                         size="sm"
                         variant="outline"
                         disabled={isPending}
-                        onClick={() =>
-                          performAction(account, "enable")
-                        }
+                        onClick={() => resendInvitation(account)}
                       >
-                        <ShieldCheck
-                          aria-hidden="true"
-                          data-icon="inline-start"
-                        />
-                        Enable
-                      </Button>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={
-                          isSelf || account.isAdmin || isPending
-                        }
-                        onClick={() =>
-                          performAction(account, "disable")
-                        }
-                      >
-                        <ShieldOff
-                          aria-hidden="true"
-                          data-icon="inline-start"
-                        />
-                        Disable
+                        <Mail aria-hidden="true" data-icon="inline-start" />
+                        <span className="hidden md:inline">Resend invitation</span>
+                        <span className="md:hidden">Resend</span>
                       </Button>
                     )}
 
-                    <Button
-                      size="sm"
-                      variant="destructive"
-                      disabled={isSelf || isPending}
-                      onClick={() => {
-                        setDeleteId(
-                          deleteId === account.id ? "" : account.id
-                        )
-                        setDeleteConfirmation("")
-                      }}
-                    >
-                      <Trash2
-                        aria-hidden="true"
-                        data-icon="inline-start"
-                      />
-                      Delete
-                    </Button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          size="icon"
+                          variant="outline"
+                          aria-label={`Actions for ${account.email ?? "this account"}`}
+                          disabled={isPending}
+                        >
+                          <MoreHorizontal aria-hidden="true" className="size-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-56">
+                        <DropdownMenuLabel>Account actions</DropdownMenuLabel>
+                        {account.invitationStatus === "pending" && <DropdownMenuItem onSelect={() => resendInvitation(account)}><Mail aria-hidden="true" />Resend invitation</DropdownMenuItem>}
+                        {account.invitationStatus === "pending" && <DropdownMenuItem onSelect={() => copyInvitationDetails(account)}><Clipboard aria-hidden="true" />Copy invitation details</DropdownMenuItem>}
+                        {account.hasProfile && (
+                          <DropdownMenuItem onSelect={() => startEditingCustomer(account)}>
+                            <Pencil aria-hidden="true" />
+                            Edit customer
+                          </DropdownMenuItem>
+                        )}
+                        <DropdownMenuItem
+                          disabled={isSelf || account.isDisabled}
+                          onSelect={() => setAccessAccountId(account.id)}
+                        >
+                          <UserRound aria-hidden="true" />
+                          Manage access
+                        </DropdownMenuItem>
+
+                        <DropdownMenuSeparator />
+                        <DropdownMenuLabel>Account status</DropdownMenuLabel>
+                        {!account.emailConfirmedAt && !account.isDisabled && account.invitationStatus === "none" && (
+                          <DropdownMenuItem onSelect={() => performAction(account, "approve_email")}>
+                            <Check aria-hidden="true" />
+                            Approve email manually
+                          </DropdownMenuItem>
+                        )}
+                        {!account.isDisabled && (
+                          <DropdownMenuItem
+                            disabled={isSelf || account.isAdmin}
+                            onSelect={() => performAction(account, "disable")}
+                          >
+                            <ShieldOff aria-hidden="true" />
+                            Disable account
+                          </DropdownMenuItem>
+                        )}
+                        {account.isDisabled && (
+                          <DropdownMenuItem onSelect={() => performAction(account, "enable")}>
+                            <ShieldCheck aria-hidden="true" />
+                            Enable account
+                          </DropdownMenuItem>
+                        )}
+
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          disabled={isSelf}
+                          className="text-destructive focus:text-destructive"
+                          onSelect={() => {
+                            setDeleteId(account.id)
+                            setDeleteConfirmation("")
+                            setDeleteProjects(true)
+                            setDeleteInvoices(true)
+                          }}
+                        >
+                          <Trash2 aria-hidden="true" />
+                          Delete account
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
                 </div>
+
+                {isSelf && (
+                  <p className="mt-3 text-xs text-muted-foreground">
+                    Your own account roles and account status cannot be changed here.
+                  </p>
+                )}
 
                 {account.isAdmin && !isSelf && !account.isDisabled && (
                   <p className="mt-3 text-xs text-muted-foreground">
@@ -589,9 +770,9 @@ export function AdminAccountManager({
                         </h4>
 
                         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                          This cannot be undone. It will also delete this
-                          customer&apos;s profile, projects, invoices, and
-                          login sessions. Type{" "}
+                          This cannot be undone. The customer&apos;s profile and
+                          login sessions will be deleted. Choose what to do
+                          with any attached records, then type{" "}
                           <span className="font-medium text-foreground">
                             {expectedEmail}
                           </span>{" "}
@@ -599,6 +780,44 @@ export function AdminAccountManager({
                         </p>
                       </div>
                     </div>
+
+                    {(account.projectCount > 0 || account.invoiceCount > 0) && (
+                      <div className="mt-4 space-y-3 rounded-md border bg-background p-3">
+                        <p className="text-sm font-medium">Attached records</p>
+                        {account.projectCount > 0 && (
+                          <label className="flex items-start gap-3 text-sm">
+                            <input
+                              type="checkbox"
+                              className="mt-0.5 size-4 accent-primary"
+                              checked={deleteProjects}
+                              onChange={(event) => setDeleteProjects(event.target.checked)}
+                            />
+                            <span>
+                              Delete {account.projectCount} project{account.projectCount === 1 ? "" : "s"}
+                              <span className="block text-xs text-muted-foreground">
+                                Unchecked projects will remain without an account owner.
+                              </span>
+                            </span>
+                          </label>
+                        )}
+                        {account.invoiceCount > 0 && (
+                          <label className="flex items-start gap-3 text-sm">
+                            <input
+                              type="checkbox"
+                              className="mt-0.5 size-4 accent-primary"
+                              checked={deleteInvoices}
+                              onChange={(event) => setDeleteInvoices(event.target.checked)}
+                            />
+                            <span>
+                              Delete {account.invoiceCount} invoice{account.invoiceCount === 1 ? "" : "s"}
+                              <span className="block text-xs text-muted-foreground">
+                                Unchecked invoices will remain without an account owner.
+                              </span>
+                            </span>
+                          </label>
+                        )}
+                      </div>
+                    )}
 
                     <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
                       <div className="flex-1">
@@ -656,27 +875,28 @@ export function AdminAccountManager({
 
       {channel === "activity" && <Card>
         <CardHeader>
-          <CardTitle>Recent account activity</CardTitle>
-          <CardDescription>
-            Administrator actions are recorded for review.
-          </CardDescription>
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+            <div><CardTitle>Recent account activity</CardTitle><CardDescription className="mt-1">Administrator actions are recorded for review.</CardDescription></div>
+            {activityLoading && <span className="text-xs text-muted-foreground">Loading…</span>}
+          </div>
         </CardHeader>
 
-        <CardContent className="flex flex-col gap-3">
-          {data.events.map((event) => {
-            const target = event.target_user_id
-              ? data.accounts.find(
-                  (account) => account.id === event.target_user_id
-                )?.email ??
-                `Account ${event.target_user_id.slice(0, 8)}`
-              : event.details?.targetEmail ?? "Deleted account"
+        <CardContent className="flex flex-col gap-4">
+          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_180px_150px]">
+            <Input aria-label="Search account activity" placeholder="Search administrator or account email" value={activitySearch} onChange={(event) => { setActivitySearch(event.target.value); setActivityPage(1) }} />
+            <select aria-label="Filter activity by type" className="h-10 rounded-md border bg-background px-3 text-sm" value={activityTypeFilter} onChange={(event) => { setActivityTypeFilter(event.target.value); setActivityPage(1) }}>
+              <option value="all">All activity types</option>
+              {Object.entries(eventLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+            <select aria-label="Filter activity by status" className="h-10 rounded-md border bg-background px-3 text-sm" value={activityStatusFilter} onChange={(event) => { setActivityStatusFilter(event.target.value); setActivityPage(1) }}>
+              <option value="all">All statuses</option><option value="started">Started</option><option value="succeeded">Succeeded</option><option value="failed">Failed</option>
+            </select>
+          </div>
 
-            const actor = event.actor_user_id
-              ? data.accounts.find(
-                  (account) => account.id === event.actor_user_id
-                )?.email ??
-                `Admin ${event.actor_user_id.slice(0, 8)}`
-              : "Former administrator"
+          {activityError && <p role="alert" className="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive">{activityError}</p>}
+          {activityLoading && activityEvents.length === 0 ? <div className="space-y-3" aria-label="Loading account activity"><div className="h-14 animate-pulse rounded-md bg-muted" /><div className="h-14 animate-pulse rounded-md bg-muted" /><div className="h-14 animate-pulse rounded-md bg-muted" /></div> : activityEvents.map((event) => {
+            const target = event.target_email ?? (event.target_user_id ? data.accounts.find((account) => account.id === event.target_user_id)?.email ?? `Account ${event.target_user_id.slice(0, 8)}` : event.details?.targetEmail ?? "Deleted account")
+            const actor = event.actor_email ?? (event.actor_user_id ? data.accounts.find((account) => account.id === event.actor_user_id)?.email ?? `Admin ${event.actor_user_id.slice(0, 8)}` : "Former administrator")
 
             return (
               <div
@@ -736,13 +956,29 @@ export function AdminAccountManager({
             )
           })}
 
-          {data.events.length === 0 && (
-            <p className="py-4 text-sm text-muted-foreground">
-              No account actions recorded yet.
-            </p>
-          )}
+          {!activityLoading && !activityError && activityEvents.length === 0 && <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">No account activity matches these filters.</p>}
+
+          <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-muted-foreground">Page {activityPage} of {activityTotalPages}</p>
+            <div className="flex gap-2"><Button type="button" size="sm" variant="outline" disabled={activityLoading || activityPage <= 1} onClick={() => setActivityPage((page) => Math.max(1, page - 1))}>Previous</Button><Button type="button" size="sm" variant="outline" disabled={activityLoading || activityPage >= activityTotalPages} onClick={() => setActivityPage((page) => Math.min(activityTotalPages, page + 1))}>Next</Button></div>
+          </div>
         </CardContent>
       </Card>}
+      <Dialog open={invitationOpen} onOpenChange={setInvitationOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Create customer account</DialogTitle>
+            <DialogDescription>Send a secure invitation. The customer will create their own password.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={createInvitation} className="flex flex-col gap-4">
+            <div className="flex flex-col gap-2"><Label htmlFor="invite-email">Customer email</Label><Input id="invite-email" type="email" required autoComplete="email" maxLength={254} value={invitationEmail} onChange={(event) => setInvitationEmail(event.target.value)} /></div>
+            <div className="grid gap-4 sm:grid-cols-2"><div className="flex flex-col gap-2"><Label htmlFor="invite-name">Customer name <span className="font-normal text-muted-foreground">(optional)</span></Label><Input id="invite-name" maxLength={100} value={invitationName} onChange={(event) => setInvitationName(event.target.value)} /></div><div className="flex flex-col gap-2"><Label htmlFor="invite-company">Company <span className="font-normal text-muted-foreground">(optional)</span></Label><Input id="invite-company" maxLength={160} value={invitationCompany} onChange={(event) => setInvitationCompany(event.target.value)} /></div></div>
+            <div className="flex flex-col gap-2"><Label htmlFor="invite-role">Initial role <span className="font-normal text-muted-foreground">(optional)</span></Label><select id="invite-role" className="h-10 rounded-md border bg-background px-3 text-sm" value={invitationRole} onChange={(event) => setInvitationRole(event.target.value)}><option value="">Customer account</option>{data.roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select><p className="text-xs text-muted-foreground">Administrator membership cannot be granted through invitations.</p></div>
+            <div className="flex flex-col gap-2"><Label htmlFor="invite-message">Invitation message <span className="font-normal text-muted-foreground">(optional)</span></Label><textarea id="invite-message" className="min-h-24 rounded-md border bg-background px-3 py-2 text-sm" maxLength={2000} value={invitationMessage} onChange={(event) => setInvitationMessage(event.target.value)} /></div>
+            <Button type="submit" disabled={invitationPending}>{invitationPending ? "Sending invitation…" : "Send invitation"}</Button>
+          </form>
+        </DialogContent>
+      </Dialog>
       <Dialog
         open={Boolean(editingCustomer)}
         onOpenChange={(open) => {

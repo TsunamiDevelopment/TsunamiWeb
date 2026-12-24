@@ -4,6 +4,7 @@ import {
   createAdminServiceClient,
   isSameOriginRequest,
 } from "@/lib/supabase/admin-account-management"
+import { notifyProjectStageTransition } from "@/lib/email/project-stage-notifications"
 
 const MAX_FILES = 50
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024
@@ -157,6 +158,8 @@ export async function POST(
       message: `${files.length} file${files.length === 1 ? "" : "s"} submitted for customer review.`,
     })
     if (activityError) throw activityError
+
+    await notifyProjectStageTransition({ projectId, previousStage: project.workflow_stage, nextStage: "review", siteUrl: new URL(request.url).origin })
 
     return NextResponse.json({
       submission: { id: submissionId, revision, status: "pending", fileCount: files.length },
