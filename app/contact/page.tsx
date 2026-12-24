@@ -7,16 +7,27 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 
-const initialForm = { firstName: "", lastName: "", email: "", company: "", projectType: "", message: "" }
+const serviceOptions = ["New website", "Website redesign", "Hosting", "Maintenance or support", "Something else"]
+
+const initialForm = { firstName: "", lastName: "", email: "", company: "", projectType: [] as string[], message: "" }
 
 export default function ContactPage() {
   const [form, setForm] = useState(initialForm)
   const [pending, setPending] = useState(false)
   const [result, setResult] = useState<"idle" | "success" | "error">("idle")
 
-  function updateField(field: keyof typeof initialForm, value: string) {
+  function updateField(field: keyof typeof initialForm, value: string | string[]) {
     setForm((current) => ({ ...current, [field]: value }))
     setResult("idle")
+  }
+
+  function toggleService(service: string) {
+    updateField(
+      "projectType",
+      form.projectType.includes(service)
+        ? form.projectType.filter((selected) => selected !== service)
+        : [...form.projectType, service],
+    )
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -57,7 +68,24 @@ export default function ContactPage() {
             <div><Label htmlFor="email">Email address</Label><Input id="email" className="mt-2" type="email" required value={form.email} onChange={(event) => updateField("email", event.target.value)} /></div>
             <div><Label htmlFor="company">Business or project name <span className="font-normal text-slate-400">(optional)</span></Label><Input id="company" className="mt-2" value={form.company} onChange={(event) => updateField("company", event.target.value)} /></div>
           </div>
-          <div className="mt-5"><Label htmlFor="projectType">What do you need?</Label><select id="projectType" className="mt-2 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={form.projectType} onChange={(event) => updateField("projectType", event.target.value)}><option value="">Choose one</option><option>New website</option><option>Website redesign</option><option>Hosting</option><option>Maintenance or support</option><option>Something else</option></select></div>
+          <fieldset className="mt-5">
+            <legend className="text-sm font-medium leading-none">What services do you need?</legend>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {serviceOptions.map((service) => (
+                <label key={service} className="flex cursor-pointer items-center gap-3 rounded-md border border-slate-200 bg-white px-3 py-3 text-sm text-slate-700 transition-colors hover:border-blue-300 hover:bg-blue-50/50">
+                  <input
+                    type="checkbox"
+                    name="projectType"
+                    value={service}
+                    checked={form.projectType.includes(service)}
+                    onChange={() => toggleService(service)}
+                    className="size-4 rounded border-slate-300 text-blue-700 accent-blue-700"
+                  />
+                  {service}
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <div className="mt-5"><Label htmlFor="message">Tell us about it</Label><Textarea id="message" className="mt-2 min-h-36" required value={form.message} onChange={(event) => updateField("message", event.target.value)} placeholder="What are you hoping to build, improve, or solve?" /></div>
           {result === "success" && <p role="status" className="mt-5 flex items-center gap-2 text-sm font-medium text-emerald-700"><CheckCircle2 className="size-4" aria-hidden="true" />Thanks—we received your inquiry and will be in touch.</p>}
           {result === "error" && <p role="alert" className="mt-5 text-sm font-medium text-red-700">We could not send the inquiry right now. Please email contact@tsunamidev.org instead.</p>}
