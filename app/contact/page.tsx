@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import Script from "next/script"
 import { ArrowRight, CheckCircle2, Mail } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -10,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea"
 const serviceOptions = ["New website", "Website redesign", "Hosting", "Maintenance or support", "Something else"]
 
 const initialForm = { firstName: "", lastName: "", email: "", company: "", projectType: [] as string[], message: "" }
+const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
 
 export default function ContactPage() {
   const [form, setForm] = useState(initialForm)
@@ -35,13 +37,16 @@ export default function ContactPage() {
     setPending(true)
     setResult("idle")
     try {
-      const response = await fetch("/api/contact", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) })
+      const turnstileToken = (document.querySelector("input[name='cf-turnstile-response']") as HTMLInputElement | null)?.value ?? ""
+      const response = await fetch("/api/contact", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...form, website: "", turnstileToken }) })
       if (!response.ok) throw new Error("Unable to send inquiry")
       setForm(initialForm)
       setResult("success")
     } catch {
       setResult("error")
     } finally {
+      const turnstile = (window as Window & { turnstile?: { reset: () => void } }).turnstile
+      turnstile?.reset()
       setPending(false)
     }
   }
@@ -60,12 +65,13 @@ export default function ContactPage() {
 
       <section className="container mx-auto grid gap-10 px-4 py-12 sm:py-16 lg:grid-cols-[1.1fr_0.9fr]">
         <form onSubmit={submit} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <div aria-hidden="true" className="absolute -left-[10000px] top-auto h-px w-px overflow-hidden"><label htmlFor="website">Website</label><input id="website" name="website" tabIndex={-1} autoComplete="off" /></div>
           <div className="grid gap-5 sm:grid-cols-2">
             <div><Label htmlFor="firstName">First name</Label><Input id="firstName" className="mt-2" required value={form.firstName} onChange={(event) => updateField("firstName", event.target.value)} /></div>
             <div><Label htmlFor="lastName">Last name</Label><Input id="lastName" className="mt-2" required value={form.lastName} onChange={(event) => updateField("lastName", event.target.value)} /></div>
           </div>
           <div className="mt-5 grid gap-5 sm:grid-cols-2">
-            <div><Label htmlFor="email">Email address</Label><Input id="email" className="mt-2" type="email" required value={form.email} onChange={(event) => updateField("email", event.target.value)} /></div>
+            <div><Label htmlFor="email">Email address</Label><Input id="email" className="mt-2" type="email" required maxLength={254} value={form.email} onChange={(event) => updateField("email", event.target.value)} /></div>
             <div><Label htmlFor="company">Business or project name <span className="font-normal text-slate-400">(optional)</span></Label><Input id="company" className="mt-2" value={form.company} onChange={(event) => updateField("company", event.target.value)} /></div>
           </div>
           <fieldset className="mt-5">
@@ -86,7 +92,8 @@ export default function ContactPage() {
               ))}
             </div>
           </fieldset>
-          <div className="mt-5"><Label htmlFor="message">Tell us about it</Label><Textarea id="message" className="mt-2 min-h-36" required value={form.message} onChange={(event) => updateField("message", event.target.value)} placeholder="What are you hoping to build, improve, or solve?" /></div>
+          <div className="mt-5"><Label htmlFor="message">Tell us about it</Label><Textarea id="message" className="mt-2 min-h-36" required minLength={10} maxLength={4000} value={form.message} onChange={(event) => updateField("message", event.target.value)} placeholder="What are you hoping to build, improve, or solve?" /><p className="mt-1 text-xs text-slate-500">10–4,000 characters</p></div>
+          {turnstileSiteKey && <><Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer /><div className="cf-turnstile mt-5" data-sitekey={turnstileSiteKey} data-theme="light" /></>}
           {result === "success" && <p role="status" className="mt-5 flex items-center gap-2 text-sm font-medium text-emerald-700"><CheckCircle2 className="size-4" aria-hidden="true" />Thanks—we received your inquiry and will be in touch.</p>}
           {result === "error" && <p role="alert" className="mt-5 text-sm font-medium text-red-700">We could not send the inquiry right now. Please email contact@tsunamidev.org instead.</p>}
           <Button type="submit" size="lg" disabled={pending} className="mt-6 bg-blue-700 text-white hover:bg-blue-800">{pending ? "Sending…" : "Send inquiry"}<ArrowRight className="ml-2 size-4" aria-hidden="true" /></Button>
