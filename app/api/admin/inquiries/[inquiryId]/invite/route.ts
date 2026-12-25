@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server"
-import { authorizeAdmin, createAdminServiceClient } from "@/lib/supabase/admin-account-management"
+import { authorizePermission, createAdminServiceClient } from "@/lib/supabase/admin-account-management"
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 export async function POST(request: Request, context: { params: Promise<{ inquiryId: string }> }) {
-  const authorization = await authorizeAdmin()
+  const authorization = await authorizePermission("inquiries.invite")
   if (!authorization.ok) return NextResponse.json({ error: authorization.status === 401 ? "Sign in to continue." : "Administrator access is required." }, { status: authorization.status })
   const { inquiryId } = await context.params
   if (!uuidPattern.test(inquiryId)) return NextResponse.json({ error: "Invalid inquiry identifier." }, { status: 400 })

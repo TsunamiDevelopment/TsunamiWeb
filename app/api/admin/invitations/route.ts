@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import {
-  authorizeAdmin,
+  authorizePermission,
   createAdminServiceClient,
   isSameOriginRequest,
 } from "@/lib/supabase/admin-account-management"
@@ -14,7 +14,7 @@ function errorResponse(error: string, status: number) {
 
 export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) return errorResponse("This request is not allowed.", 403)
-  const authorization = await authorizeAdmin()
+  const authorization = await authorizePermission("customers.invite")
   if (!authorization.ok) return errorResponse(authorization.status === 401 ? "Sign in to continue." : authorization.status === 403 ? "Administrator access is required." : "Account access is temporarily unavailable.", authorization.status)
 
   const body = await request.json().catch(() => null) as Record<string, unknown> | null

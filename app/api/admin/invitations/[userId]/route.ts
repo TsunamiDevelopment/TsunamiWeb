@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server"
-import { authorizeAdmin, createAdminServiceClient, isSameOriginRequest } from "@/lib/supabase/admin-account-management"
+import { authorizePermission, createAdminServiceClient, isSameOriginRequest } from "@/lib/supabase/admin-account-management"
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const headers = { "Cache-Control": "no-store" }
 
 export async function POST(request: Request, context: { params: Promise<{ userId: string }> }) {
   if (!isSameOriginRequest(request)) return NextResponse.json({ error: "This request is not allowed." }, { status: 403, headers })
-  const authorization = await authorizeAdmin()
+  const authorization = await authorizePermission("customers.invite")
   if (!authorization.ok) return NextResponse.json({ error: authorization.status === 401 ? "Sign in to continue." : "Administrator access is required." }, { status: authorization.status, headers })
   const { userId } = await context.params
   if (!uuidPattern.test(userId)) return NextResponse.json({ error: "Invalid account identifier." }, { status: 400, headers })

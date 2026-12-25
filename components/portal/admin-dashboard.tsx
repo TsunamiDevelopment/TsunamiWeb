@@ -1,11 +1,14 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
   Activity,
+  AlertTriangle,
   ArrowLeft,
+  ArrowUpRight,
   BriefcaseBusiness,
+  Building2,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -16,6 +19,8 @@ import {
   Clock3,
   CreditCard,
   Eye,
+  Filter,
+  Mail,
   MoreHorizontal,
   Pencil,
   Link2,
@@ -26,6 +31,8 @@ import {
   MessageCircle,
   Paperclip,
   Send,
+  Search,
+  UserPlus,
   Users,
   UserRound,
   Waves,
@@ -122,7 +129,7 @@ export type AdminInquiry = {
   spam_signals?: string[]
 }
 type View = "overview" | "projects" | "invoices" | "inquiries" | "accounts"
-const viewValues: View[] = ["overview", "projects", "invoices", "accounts"]
+const viewValues: View[] = ["overview", "projects", "invoices", "inquiries", "accounts"]
 
 function canView(view: View, isFullAdmin: boolean, allowedPermissions: string[]) {
   if (view === "overview" || isFullAdmin) return true
@@ -6266,61 +6273,163 @@ function InquiriesView({
   const [status, setStatus] = useState<AdminInquiry["status"]>(inquiries[0]?.status ?? "new")
   const [notes, setNotes] = useState(inquiries[0]?.internal_notes ?? "")
   const [response, setResponse] = useState(inquiries[0]?.response_message ?? "")
-  const [sendResponse, setSendResponse] = useState(false)
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState("")
+  const [search, setSearch] = useState("")
+  const [statusFilter, setStatusFilter] = useState<"all" | AdminInquiry["status"]>("all")
+  const [dateFilter, setDateFilter] = useState<"all" | "7" | "30">("all")
+  const [confirmAction, setConfirmAction] = useState<"accept" | "decline" | "send" | null>(null)
+
+  const counts = useMemo(() => ({
+    total: inquiries.length,
+    new: inquiries.filter((inquiry) => inquiry.status === "new").length,
+    in_discussion: inquiries.filter((inquiry) => inquiry.status === "in_discussion").length,
+    accepted: inquiries.filter((inquiry) => inquiry.status === "accepted").length,
+    declined: inquiries.filter((inquiry) => inquiry.status === "declined").length,
+  }), [inquiries])
+
+  const visibleInquiries = useMemo(() => {
+    const normalizedSearch = search.trim().toLowerCase()
+    const since = dateFilter === "all" ? null : Date.now() - Number(dateFilter) * 24 * 60 * 60 * 1000
+    return inquiries.filter((inquiry) => {
+      const searchable = `${inquiry.full_name} ${inquiry.email} ${inquiry.business_name} ${inquiry.service}`.toLowerCase()
+      const submitted = new Date(inquiry.submitted_at || inquiry.created_at).getTime()
+      return (!normalizedSearch || searchable.includes(normalizedSearch)) &&
+        (statusFilter === "all" || inquiry.status === statusFilter) &&
+        (!since || submitted >= since)
+    })
+  }, [dateFilter, inquiries, search, statusFilter])
+
   const selected = inquiries.find((inquiry) => inquiry.id === selectedId) ?? null
+  const statusLabel = (value: AdminInquiry["status"]) => value === "in_discussion" ? "In discussion" : value.charAt(0).toUpperCase() + value.slice(1)
+  const statusClasses: Record<AdminInquiry["status"], string> = {
+    new: "border-blue-200 bg-blue-50 text-blue-700",
+    contacted: "border-sky-200 bg-sky-50 text-sky-700",
+    in_discussion: "border-violet-200 bg-violet-50 text-violet-700",
+    accepted: "border-emerald-200 bg-emerald-50 text-emerald-700",
+    declined: "border-slate-200 bg-slate-100 text-slate-600",
+  }
+  const projectTypes = selected?.service.split(",").map((item) => item.trim()).filter(Boolean) ?? []
 
   function choose(inquiry: AdminInquiry) {
     setSelectedId(inquiry.id)
     setStatus(inquiry.status)
     setNotes(inquiry.internal_notes)
     setResponse(inquiry.response_message)
-    setSendResponse(false)
     setNotice("")
   }
 
-  async function save() {
+  async function persist(nextStatus?: AdminInquiry["status"], sendResponse = false) {
     if (!selected) return
-    setPending(true); setNotice("")
+    if (sendResponse && !response.trim()) {
+      setNotice("Write a customer response before sending it.")
+      return
+    }
+    setPending(true)
+    setNotice("")
     try {
-      const result = await fetch(`/api/admin/inquiries/${selected.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status, internalNotes: notes, responseMessage: response, sendResponse }) })
+      const result = await fetch(`/api/admin/inquiries/${selected.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus ?? status, internalNotes: notes, responseMessage: response, sendResponse }),
+      })
       const data = await result.json().catch(() => null) as { inquiry?: AdminInquiry; error?: string } | null
       if (!result.ok || !data?.inquiry) throw new Error(data?.error ?? "Unable to save inquiry.")
       setInquiries((current) => current.map((item) => item.id === selected.id ? data.inquiry! : item))
-      setSendResponse(false)
-      setNotice(sendResponse ? "Inquiry saved and response sent." : "Inquiry saved.")
+      setStatus(data.inquiry.status)
+      setNotice(sendResponse ? "Response sent successfully." : "Inquiry changes saved.")
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Unable to save inquiry.")
-    } finally { setPending(false) }
+    } finally {
+      setPending(false)
+      setConfirmAction(null)
+    }
   }
 
   async function invite() {
     if (!selected) return
-    setPending(true); setNotice("")
+    setPending(true)
+    setNotice("")
     try {
       const result = await fetch(`/api/admin/inquiries/${selected.id}/invite`, { method: "POST" })
       const data = await result.json().catch(() => null) as { error?: string } | null
       if (!result.ok) throw new Error(data?.error ?? "Unable to send invitation.")
       setInquiries((current) => current.map((item) => item.id === selected.id ? { ...item, invited_at: new Date().toISOString() } : item))
-      setNotice("Secure client invitation sent.")
+      setNotice("Invitation sent. The customer can now complete account setup.")
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Unable to send invitation.")
-    } finally { setPending(false) }
+    } finally {
+      setPending(false)
+    }
   }
 
-  return <div className="grid gap-6 xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-    <Card><CardHeader><CardTitle>Incoming inquiries</CardTitle><CardDescription>{inquiries.length} total · New inquiries appear here without requiring an account.</CardDescription></CardHeader><CardContent className="space-y-2">
-      {inquiries.length === 0 ? <Empty text="No inquiries have been submitted yet." /> : inquiries.map((inquiry) => <button key={inquiry.id} type="button" onClick={() => choose(inquiry)} className={`w-full rounded-lg border p-3 text-left transition ${selected?.id === inquiry.id ? "border-primary bg-primary/5" : "hover:bg-muted/40"}`}><div className="flex items-start justify-between gap-3"><span className="font-semibold">{inquiry.full_name}</span><div className="flex gap-2"><Badge variant={inquiry.is_suspicious ? "destructive" : inquiry.status === "new" ? "default" : "outline"}>{inquiry.is_suspicious ? "Review" : inquiry.status.replaceAll("_", " ")}</Badge></div></div><p className="mt-1 truncate text-sm text-muted-foreground">{inquiry.business_name || inquiry.email}</p><p className="mt-2 text-xs text-muted-foreground">{new Date(inquiry.submitted_at || inquiry.created_at).toLocaleDateString()}</p></button>)}</CardContent></Card>
-    {selected ? <Card><CardHeader><div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start"><div><CardTitle>{selected.full_name}</CardTitle><CardDescription className="mt-1">{selected.email}{selected.business_name ? ` · ${selected.business_name}` : ""}</CardDescription></div><Badge variant="outline">{selected.service || "General inquiry"}</Badge></div></CardHeader><CardContent className="space-y-6">
-      <div className="rounded-lg bg-muted/40 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Project description</p><p className="mt-2 whitespace-pre-wrap text-sm leading-6">{selected.description}</p>{selected.budget && <p className="mt-4 text-sm"><span className="font-semibold">Budget:</span> {selected.budget}</p>}</div>
-      <div className="grid gap-4 sm:grid-cols-2"><div className="flex flex-col gap-2"><Label htmlFor="inquiry-status">Status</Label><select id="inquiry-status" className="h-10 rounded-md border bg-background px-3 text-sm" value={status} onChange={(event) => setStatus(event.target.value as AdminInquiry["status"])}><option value="new">New</option><option value="contacted">Contacted</option><option value="in_discussion">In Discussion</option><option value="accepted">Accepted</option><option value="declined">Declined</option></select></div><div className="flex items-end text-sm text-muted-foreground">Submitted {new Date(selected.submitted_at || selected.created_at).toLocaleString()}</div></div>
-      {selected.is_suspicious && <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"><strong>Spam review required.</strong> Score {selected.spam_score ?? 0}; signals: {(selected.spam_signals ?? []).join(", ") || "none recorded"}.</div>}
-      <div className="flex flex-col gap-2"><Label htmlFor="inquiry-notes">Internal notes</Label><Textarea id="inquiry-notes" value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={5000} placeholder="Notes for the Tsunami team only" /></div>
-      <div className="flex flex-col gap-2"><Label htmlFor="inquiry-response">Response to customer</Label><Textarea id="inquiry-response" value={response} onChange={(event) => setResponse(event.target.value)} maxLength={4000} placeholder="Write a response you can send by email" /><label className="flex items-center gap-2 text-sm text-muted-foreground"><input type="checkbox" checked={sendResponse} onChange={(event) => setSendResponse(event.target.checked)} />Send this response by email when saving</label></div>
-      {notice && <p role="status" className="text-sm font-medium text-primary">{notice}</p>}
-      <div className="flex flex-wrap gap-3"><Button type="button" disabled={pending} onClick={() => void save()}>Save inquiry</Button>{status === "accepted" && !selected.invited_at && <Button type="button" variant="outline" disabled={pending} onClick={() => void invite()}>Invite to client portal</Button>}{selected.invited_at && <p className="self-center text-sm text-emerald-700">Invitation sent</p>}</div>
-    </CardContent></Card> : <Card><CardContent className="p-8"><Empty text="Select an inquiry to review it." /></CardContent></Card>}
+  function statusAction(nextStatus: AdminInquiry["status"]) {
+    if (nextStatus === "accepted") return setConfirmAction("accept")
+    if (nextStatus === "declined") return setConfirmAction("decline")
+    void persist(nextStatus)
+  }
+
+  const actionLabel = status === "new" ? "Mark as contacted" : status === "contacted" ? "Move to discussion" : status === "in_discussion" ? "Accept inquiry" : null
+
+  return <div className="space-y-6">
+    <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+      <div>
+        <p className="text-sm font-semibold uppercase tracking-[0.16em] text-blue-700">Customer pipeline</p>
+        <h2 className="mt-2 text-3xl font-semibold tracking-tight text-slate-950">Inquiries</h2>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">Review new opportunities, keep your follow-up organized, and move qualified customers into the portal.</p>
+      </div>
+      <div className="flex items-center gap-2 text-sm text-slate-500"><Clock3 className="size-4" aria-hidden="true" />{counts.new} need{counts.new === 1 ? "s" : ""} your attention</div>
+    </div>
+
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+      {(["total", "new", "in_discussion", "accepted", "declined"] as const).map((key) => {
+        const active = key === "total" ? statusFilter === "all" : statusFilter === key
+        return <button key={key} type="button" onClick={() => setStatusFilter(key === "total" ? "all" : key)} className={`rounded-xl border bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${active ? "border-blue-500 ring-1 ring-blue-500/20" : "border-slate-200"}`}><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{key === "total" ? "Total inquiries" : statusLabel(key)}</p><p className="mt-2 text-2xl font-semibold text-slate-950">{counts[key]}</p></button>
+      })}
+    </div>
+
+    <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm md:flex-row md:items-center">
+      <div className="relative min-w-0 flex-1"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden="true" /><Input aria-label="Search inquiries" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search customer, email, company, or service" className="h-10 border-slate-200 pl-9 shadow-none" /></div>
+      <div className="flex flex-col gap-3 sm:flex-row"><div className="relative"><Filter className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" aria-hidden="true" /><select aria-label="Filter by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)} className="h-10 w-full rounded-md border border-slate-200 bg-white pl-9 pr-8 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 sm:w-44"><option value="all">All statuses</option><option value="new">New</option><option value="contacted">Contacted</option><option value="in_discussion">In discussion</option><option value="accepted">Accepted</option><option value="declined">Declined</option></select></div><select aria-label="Filter by date" value={dateFilter} onChange={(event) => setDateFilter(event.target.value as typeof dateFilter)} className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"><option value="all">Any date</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></div>
+    </div>
+
+    <div className="grid min-h-[620px] gap-5 xl:grid-cols-[minmax(300px,0.85fr)_minmax(0,1.55fr)]">
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-label="Inquiry list">
+        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3"><div><h3 className="text-sm font-semibold text-slate-950">Inbox</h3><p className="mt-0.5 text-xs text-slate-500">{visibleInquiries.length} of {inquiries.length} inquiries</p></div><Badge variant="outline" className="font-medium">{counts.new} new</Badge></div>
+        <div className="max-h-[720px] overflow-y-auto">
+          {visibleInquiries.length === 0 ? <div className="p-6"><Empty text={inquiries.length === 0 ? "No inquiries have been submitted yet." : "No inquiries match these filters."} /></div> : visibleInquiries.map((inquiry) => {
+            const isSelected = selected?.id === inquiry.id
+            return <button key={inquiry.id} type="button" onClick={() => choose(inquiry)} className={`group w-full border-b border-slate-100 px-4 py-4 text-left transition last:border-0 hover:bg-blue-50/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 ${isSelected ? "bg-blue-50/70" : "bg-white"}`}><div className="flex items-start gap-3"><span className={`mt-1 size-2 shrink-0 rounded-full ${inquiry.status === "new" ? "bg-blue-600" : "bg-slate-300"}`} aria-label={inquiry.status === "new" ? "Unread" : "Reviewed"} /><div className="min-w-0 flex-1"><div className="flex items-start justify-between gap-2"><p className="truncate text-sm font-semibold text-slate-950">{inquiry.full_name}</p><Badge variant="outline" className={`shrink-0 border text-[11px] ${inquiry.is_suspicious ? "border-amber-200 bg-amber-50 text-amber-700" : statusClasses[inquiry.status]}`}>{inquiry.is_suspicious ? "Review" : statusLabel(inquiry.status)}</Badge></div><p className="mt-1 truncate text-xs text-slate-500">{inquiry.business_name || inquiry.email}</p><div className="mt-3 flex items-center justify-between gap-2 text-[11px] text-slate-400"><span>{new Date(inquiry.submitted_at || inquiry.created_at).toLocaleDateString()}</span>{inquiry.is_suspicious && <span className="inline-flex items-center gap-1 text-amber-700"><AlertTriangle className="size-3" aria-hidden="true" />Spam signals</span>}</div></div></div></button>
+          })}
+        </div>
+      </section>
+
+      {selected ? <section className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-label="Inquiry details">
+        <div className="border-b border-slate-200 px-5 py-5 sm:px-7"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="text-2xl font-semibold tracking-tight text-slate-950">{selected.full_name}</h3><span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold ${statusClasses[status]}`}>{statusLabel(status)}</span></div><p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500"><a href={`mailto:${selected.email}`} className="inline-flex items-center gap-1.5 text-blue-700 hover:underline"><Mail className="size-3.5" aria-hidden="true" />{selected.email}</a>{selected.business_name && <span className="inline-flex items-center gap-1.5"><Building2 className="size-3.5" aria-hidden="true" />{selected.business_name}</span>}</p></div><div className="flex items-center gap-2"><a href={`mailto:${selected.email}`} className="inline-flex h-9 items-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-medium text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"><Mail className="size-4" aria-hidden="true" />Email</a><DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="More inquiry actions" className="size-9"><MoreHorizontal className="size-4" aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end">{status === "new" && <DropdownMenuItem onClick={() => statusAction("contacted")}>Mark as contacted</DropdownMenuItem>}{(status === "new" || status === "contacted") && <DropdownMenuItem onClick={() => statusAction("in_discussion")}>Move to discussion</DropdownMenuItem>}{status !== "declined" && <><DropdownMenuSeparator /><DropdownMenuItem onClick={() => statusAction("declined")} className="text-rose-700">Decline inquiry</DropdownMenuItem></>}</DropdownMenuContent></DropdownMenu></div></div></div>
+        <div className="max-h-[760px] overflow-y-auto px-5 py-5 sm:px-7">
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(260px,0.8fr)]">
+            <div className="space-y-5">
+              <section><div className="mb-3 flex items-center justify-between"><h4 className="text-sm font-semibold text-slate-950">Project details</h4><span className="text-xs text-slate-400">Original submission</span></div><div className="rounded-lg border border-slate-200 bg-slate-50/60 p-4"><div className="flex flex-wrap gap-2">{projectTypes.length ? projectTypes.map((type) => <span key={type} className="rounded-md border border-blue-100 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">{type}</span>) : <span className="text-sm text-slate-500">No project type provided</span>}</div><p className="mt-4 whitespace-pre-wrap text-[15px] leading-7 text-slate-700">{selected.description}</p>{selected.budget && <p className="mt-4 border-t border-slate-200 pt-3 text-sm text-slate-600"><span className="font-semibold text-slate-900">Budget:</span> {selected.budget}</p>}</div></section>
+              <section className="rounded-lg border border-slate-200 p-4"><div className="mb-3 flex items-center justify-between"><div><h4 className="text-sm font-semibold text-slate-950">Internal notes</h4><p className="mt-1 text-xs text-slate-500">Private to Tsunami administrators. Never sent to the customer.</p></div><Pencil className="size-4 text-slate-400" aria-hidden="true" /></div><Textarea aria-label="Internal notes" value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={5000} placeholder="Add context, follow-up reminders, or internal observations…" className="min-h-28 resize-y border-slate-200 text-sm shadow-none focus-visible:ring-blue-500" /></section>
+              <section className="rounded-lg border border-blue-100 bg-blue-50/40 p-4"><div className="mb-3 flex items-start justify-between gap-3"><div><h4 className="flex items-center gap-2 text-sm font-semibold text-slate-950"><MessageCircle className="size-4 text-blue-700" aria-hidden="true" />Customer response</h4><p className="mt-1 text-xs text-slate-600">Prepare a reply to <span className="font-medium">{selected.email}</span>. Save it as a draft or send it after review.</p></div><Send className="size-4 text-blue-600" aria-hidden="true" /></div><Textarea aria-label="Customer response" value={response} onChange={(event) => setResponse(event.target.value)} maxLength={4000} placeholder="Write a clear next step for the customer…" className="min-h-32 resize-y border-blue-200 bg-white text-sm shadow-none focus-visible:ring-blue-500" /><div className="mt-3 flex flex-wrap items-center justify-end gap-2"><Button type="button" variant="outline" disabled={pending} onClick={() => void persist()} className="border-blue-200 bg-white text-blue-700 hover:bg-blue-50">Save draft</Button><Button type="button" disabled={pending || !response.trim()} onClick={() => setConfirmAction("send")} className="gap-2 bg-blue-700 text-white shadow-sm hover:bg-blue-800"><Send className="size-3.5" aria-hidden="true" />Send response</Button></div></section>
+            </div>
+            <aside className="space-y-5">
+              <section className="rounded-lg border border-slate-200 p-4"><h4 className="text-sm font-semibold text-slate-950">Submission details</h4><dl className="mt-3 space-y-3 text-sm"><div className="flex justify-between gap-4"><dt className="text-slate-500">Submitted</dt><dd className="text-right font-medium text-slate-700">{new Date(selected.submitted_at || selected.created_at).toLocaleString()}</dd></div><div className="flex justify-between gap-4"><dt className="text-slate-500">Last updated</dt><dd className="text-right font-medium text-slate-700">{new Date(selected.updated_at).toLocaleString()}</dd></div><div className="flex justify-between gap-4"><dt className="text-slate-500">Customer account</dt><dd className="text-right font-medium text-slate-700">{selected.user_id ? "Created" : "Not created"}</dd></div></dl></section>
+              {selected.is_suspicious && <section className="rounded-lg border border-amber-200 bg-amber-50 p-4"><h4 className="flex items-center gap-2 text-sm font-semibold text-amber-950"><AlertTriangle className="size-4" aria-hidden="true" />Review signals</h4><p className="mt-2 text-xs leading-5 text-amber-900">This inquiry was flagged for administrator review. It remains a normal inquiry record and is not automatically spam.</p><div className="mt-3 flex flex-wrap gap-1.5">{(selected.spam_signals ?? []).map((signal) => <span key={signal} className="rounded border border-amber-200 bg-white/70 px-2 py-1 text-[11px] font-medium text-amber-800">{signal.replaceAll("_", " ")}</span>)}</div><p className="mt-3 text-xs font-semibold text-amber-900">Risk score: {selected.spam_score ?? 0}</p></section>}
+              <section className="rounded-lg border border-slate-200 p-4"><h4 className="text-sm font-semibold text-slate-950">Workflow</h4><p className="mt-1 text-xs leading-5 text-slate-500">Move this inquiry forward as the conversation progresses.</p><div className="mt-4 space-y-2">{actionLabel && <Button type="button" disabled={pending} onClick={() => statusAction(status === "new" ? "contacted" : status === "contacted" ? "in_discussion" : "accepted")} className="h-10 w-full justify-between bg-blue-700 px-3 text-sm text-white hover:bg-blue-800"><span className="flex items-center gap-2">{status === "in_discussion" ? <CheckCircle2 className="size-4" aria-hidden="true" /> : <ArrowUpRight className="size-4" aria-hidden="true" />}{actionLabel}</span><ChevronRight className="size-4" aria-hidden="true" /></Button>}{(status === "new" || status === "contacted" || status === "in_discussion") && <Button type="button" variant="outline" disabled={pending} onClick={() => statusAction("declined")} className="h-10 w-full justify-start gap-2 border-slate-200 text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"><X className="size-4" aria-hidden="true" />Decline inquiry</Button>}{status === "accepted" && !selected.invited_at && !selected.user_id && <Button type="button" disabled={pending} onClick={() => void invite()} className="h-10 w-full justify-start gap-2 bg-emerald-600 text-white hover:bg-emerald-700"><UserPlus className="size-4" aria-hidden="true" />Invite customer</Button>}{selected.invited_at && <p className="flex items-center gap-2 rounded-md bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700"><CheckCircle2 className="size-4" aria-hidden="true" />Invitation sent</p>}{status === "declined" && <p className="rounded-md bg-slate-100 px-3 py-2 text-xs text-slate-600">This inquiry is closed. Its original submission remains available for reference.</p>}</div></section>
+            </aside>
+          </div>
+          {notice && <p role="status" className={`mt-5 rounded-md border px-3 py-2 text-sm font-medium ${notice.includes("Unable") || notice.includes("before") ? "border-rose-200 bg-rose-50 text-rose-700" : "border-blue-100 bg-blue-50 text-blue-700"}`}>{notice}</p>}
+          <div className="mt-5 flex justify-end border-t border-slate-200 pt-4"><Button type="button" disabled={pending} onClick={() => void persist()} className="gap-2 bg-slate-900 text-white hover:bg-slate-800"><Check className="size-4" aria-hidden="true" />{pending ? "Saving…" : "Save changes"}</Button></div>
+        </div>
+      </section> : <section className="flex min-h-[620px] items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center"><div><div className="mx-auto flex size-12 items-center justify-center rounded-full bg-blue-50 text-blue-700"><MessageCircle className="size-5" aria-hidden="true" /></div><h3 className="mt-4 text-lg font-semibold text-slate-950">Select an inquiry to begin</h3><p className="mt-2 max-w-sm text-sm leading-6 text-slate-500">Choose a customer from the inbox to review their project, add internal notes, or continue the conversation.</p></div></section>}
+    </div>
+
+    <Dialog open={Boolean(confirmAction)} onOpenChange={(open) => !open && setConfirmAction(null)}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>{confirmAction === "accept" ? "Accept this inquiry?" : confirmAction === "decline" ? "Decline this inquiry?" : "Send this response?"}</DialogTitle><DialogDescription>{confirmAction === "accept" ? "This marks the opportunity as accepted and makes it eligible for a customer invitation." : confirmAction === "decline" ? "The inquiry will remain in your records, but it will be marked as declined." : `This email will be sent to ${selected?.email ?? "the customer"}. Review the response before sending.`}</DialogDescription></DialogHeader>{confirmAction === "send" && <div className="max-h-40 overflow-y-auto rounded-md border border-slate-200 bg-slate-50 p-3 text-sm leading-6 text-slate-700">{response}</div>}<div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={pending} onClick={() => setConfirmAction(null)}>Cancel</Button><Button type="button" disabled={pending} onClick={() => void persist(confirmAction === "accept" ? "accepted" : confirmAction === "decline" ? "declined" : undefined, confirmAction === "send")} className={confirmAction === "decline" ? "bg-rose-600 text-white hover:bg-rose-700" : "bg-blue-700 text-white hover:bg-blue-800"}>{pending ? "Working…" : confirmAction === "send" ? "Send response" : confirmAction === "accept" ? "Accept inquiry" : "Decline inquiry"}</Button></div>
+      </DialogContent>
+    </Dialog>
   </div>
 }
 

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { authorizeAdmin, createAdminServiceClient } from "@/lib/supabase/admin-account-management"
+import { authorizePermission, createAdminServiceClient } from "@/lib/supabase/admin-account-management"
 
 const pageSize = 20
 const eventTypes = new Set([
@@ -21,7 +21,7 @@ function safeSearch(value: string) {
 }
 
 export async function GET(request: Request) {
-  const authorization = await authorizeAdmin()
+  const authorization = await authorizePermission("accounts.view")
   if (!authorization.ok) {
     return responseBody({ error: authorization.status === 401 ? "Sign in to continue." : "Administrator access is required." }, authorization.status)
   }
