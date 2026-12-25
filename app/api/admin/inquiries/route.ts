@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server"
-import { authorizeAdmin, createAdminServiceClient } from "@/lib/supabase/admin-account-management"
+import { authorizePermission, createAdminServiceClient } from "@/lib/supabase/admin-account-management"
 
 export const dynamic = "force-dynamic"
 
 export async function GET() {
-  const authorization = await authorizeAdmin()
+  const authorization = await authorizePermission("inquiries.view")
   if (!authorization.ok) return NextResponse.json({ error: authorization.status === 401 ? "Sign in to continue." : "Administrator access is required." }, { status: authorization.status, headers: { "Cache-Control": "no-store" } })
   try {
     const admin = createAdminServiceClient()

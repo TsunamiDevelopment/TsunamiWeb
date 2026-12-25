@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server"
 import { notifyProjectStageTransition } from "@/lib/email/project-stage-notifications"
-import { authorizeAdmin, createAdminServiceClient, isSameOriginRequest } from "@/lib/supabase/admin-account-management"
+import { authorizePermission, createAdminServiceClient, isSameOriginRequest } from "@/lib/supabase/admin-account-management"
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ invoiceId: string }> }) {
   if (!isSameOriginRequest(request)) return NextResponse.json({ error: "This request is not allowed." }, { status: 403 })
-  const authorization = await authorizeAdmin()
+  const authorization = await authorizePermission("invoices.edit")
   if (!authorization.ok) return NextResponse.json({ error: "Administrator access is required." }, { status: authorization.status })
   const body = await request.json().catch(() => null) as { status?: unknown } | null
   const status = typeof body?.status === "string" ? body.status : ""

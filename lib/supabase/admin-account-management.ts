@@ -4,6 +4,7 @@ import { createClient as createSupabaseClient, type User } from "@supabase/supab
 import type { AdminAccount, AdminAccountData, AdminAccountEvent } from "@/components/portal/admin-account-types"
 import type { AdminRole } from "@/components/portal/admin-role-types"
 import { createClient as createSessionClient } from "@/lib/supabase/server"
+import type { PermissionId } from "@/lib/permissions"
 
 const inactivityPeriodMs = 30 * 24 * 60 * 60 * 1000
 const millisecondsPerDay = 24 * 60 * 60 * 1000
@@ -26,6 +27,30 @@ export async function authorizeAdmin(): Promise<AdminAuthorization> {
 
   if (roleError) return { ok: false, status: 503 }
   if (!isAdmin) return { ok: false, status: 403 }
+
+  return { ok: true, user, session }
+}
+
+/**
+ * Authorizes a workspace operation for either a full administrator or a user
+ * with the named custom-role permission. Routes must use this before creating
+ * a service-role client because service-role queries bypass RLS.
+ */
+export async function authorizePermission(requiredPermission: PermissionId): Promise<AdminAuthorization> {
+  const session = await createSessionClient()
+  const {
+    data: { user },
+    error: userError,
+  } = await session.auth.getUser()
+
+  if (userError || !user) return { ok: false, status: 401 }
+
+  const { data: allowed, error: permissionError } = await session.rpc("has_permission", {
+    required_permission: requiredPermission,
+  })
+
+  if (permissionError) return { ok: false, status: 503 }
+  if (!allowed) return { ok: false, status: 403 }
 
   return { ok: true, user, session }
 }

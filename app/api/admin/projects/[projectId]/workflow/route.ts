@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server"
 import { notifyProjectStageTransition } from "@/lib/email/project-stage-notifications"
-import { authorizeAdmin, createAdminServiceClient, isSameOriginRequest } from "@/lib/supabase/admin-account-management"
+import { authorizePermission, createAdminServiceClient, isSameOriginRequest } from "@/lib/supabase/admin-account-management"
 
 const stages = new Set(["request_created", "needs_details", "approved", "team_assigned", "in_progress", "review", "payment", "finished"])
 const jsonError = (error: string, status: number) => NextResponse.json({ error }, { status, headers: { "Cache-Control": "no-store" } })
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ projectId: string }> }) {
   if (!isSameOriginRequest(request)) return jsonError("This request is not allowed.", 403)
-  const authorization = await authorizeAdmin()
+  const authorization = await authorizePermission("projects.workflow")
   if (!authorization.ok) return jsonError("Administrator access is required.", authorization.status)
   const body = await request.json().catch(() => null) as { workflowStage?: unknown; assignedTeam?: unknown; targetDate?: unknown; reason?: unknown } | null
   const workflowStage = typeof body?.workflowStage === "string" ? body.workflowStage : ""
